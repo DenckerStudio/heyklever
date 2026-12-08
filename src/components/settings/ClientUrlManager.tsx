@@ -932,7 +932,7 @@ function ClientUrlCard({
                   <div className="space-y-4">
                     <SettingRow
                       label="Public interface"
-                      description="Chat UI or Whisper voice kiosk (requires NEXT_PUBLIC_WHISPER_WS_URL)"
+                      description="Chat UI or Whisper voice kiosk (wss://whisper.heyklever.app)"
                     >
                       <Select
                         value={settings.interfaceMode || "chat"}

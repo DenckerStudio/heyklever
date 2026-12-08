@@ -29,7 +29,9 @@ STRIPE_WEBHOOK_SECRET
 SUPABASE_STORAGE_BUCKET
 
 # Whisper kiosk (Client URL with interfaceMode whisper_kiosk)
-NEXT_PUBLIC_WHISPER_WS_URL
+# Public WSS endpoint. A Cloudflare Worker on whisper.heyklever.app injects the WhisperLive API key.
+# Override only for a local WhisperLive server.
+NEXT_PUBLIC_WHISPER_WS_URL=wss://whisper.heyklever.app
 
 # Optional overrides for Qdrant
 USE_QDRANT=true
@@ -49,7 +51,7 @@ Placeholder values allow the app to build and serve the public landing page, sig
 - **Supabase Edge Functions** in `supabase/functions/` use Deno runtime and are excluded from the TypeScript/webpack compilation via `tsconfig.json` exclude and `next.config.ts` externals.
 - **Team file storage** uses a single Supabase Storage bucket (`SUPABASE_STORAGE_BUCKET`) with per-team prefixes `teams/{teamId}/`. New teams get `supabase_storage` in `team_folders` on create. Legacy teams with `provider: minio` can call `POST /api/teams/migrate-to-supabase` to register Supabase folders (no MinIO file copy; forward-only).
 - **n8n webhooks** power most AI features (chat, RAG, doc generation). These are external services configured via `N8N_*` env vars.
-- **Whisper kiosk** Client URLs stream audio to `NEXT_PUBLIC_WHISPER_WS_URL` and send transcribed text through `/api/clientChat` (server uses `KLEVERAI_WEBHOOK_URL`).
+- **Whisper kiosk** Client URLs stream float32 PCM to `wss://whisper.heyklever.app` (Cloudflare Worker in front of Coolify `whisper-live` on `whisper-ws.heyklever.app`). Partial transcripts call `POST /api/client/live-search`, which embeds the utterance and searches the Qdrant collection behind `https://qdrant.heyklever.app`. A finished utterance still goes through `/api/clientChat`.
 - **`.env.local` must be regenerated from secrets on each session.** The file is `.gitignore`d. Write it from the injected environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`). Also set `NEXT_PUBLIC_SITE_URL` to the local dev URL and `SUPABASE_STORAGE_BUCKET` to the bucket name configured in the Supabase project.
 - **Creating test users:** Use Supabase Admin API with the service role key: `POST ${NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users` with `"email_confirm": true` to bypass email verification.
 - **Stale `next-server` processes:** When restarting the dev server, always kill all `next-server` processes first (`lsof -ti :3000 | xargs -r kill -9`). Next.js will silently pick an alternate port if 3000 is occupied.

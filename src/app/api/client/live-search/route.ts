@@ -1,0 +1,66 @@
+import { createClient } from "@supabase/supabase-js";
+import { NextRequest, NextResponse } from "next/server";
+import { searchTeamVectors } from "@/lib/rag/live-vector-search";
+
+export const dynamic = "force-dynamic";
+
+interface ClientUrlSettings {
+  fileAccessMode?: "all_public" | "selected_files";
+  allowedFileIds?: string[];
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const query = String(body.query ?? body.message ?? "").trim();
+    const teamId = String(body.teamId ?? "").trim();
+    const clientCode = String(body.clientCode ?? "").trim();
+
+    if (query.length < 8 || !teamId || !clientCode) {
+      return NextResponse.json(
+        { error: "query, teamId and clientCode are required" },
+        { status: 400 }
+      );
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !serviceKey) {
+      return NextResponse.json({ error: "Supabase is not configured" }, { status: 500 });
+    }
+
+    const admin = createClient(supabaseUrl, serviceKey);
+    const { data: clientUrl, error } = await admin
+      .from("client_urls")
+      .select("id, settings")
+      .eq("team_id", teamId)
+      .eq("display_code", clientCode)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (error) {
+      console.error("live-search client url lookup:", error);
+      return NextResponse.json({ error: "Could not validate client URL" }, { status: 500 });
+    }
+    if (!clientUrl) {
+      return NextResponse.json({ error: "Client URL not found" }, { status: 404 });
+    }
+
+    const settings = (clientUrl.settings ?? {}) as ClientUrlSettings;
+    const allowedFileIds =
+      settings.fileAccessMode === "selected_files" ? settings.allowedFileIds ?? [] : null;
+
+    const results = await searchTeamVectors({
+      teamId,
+      query,
+      context: "public",
+      limit: 4,
+      allowedFileIds,
+    });
+
+    return NextResponse.json({ results });
+  } catch (err) {
+    console.error("live-search error:", err);
+    return NextResponse.json({ error: "Live search failed" }, { status: 502 });
+  }
+}

@@ -5,9 +5,22 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, BrainCircuit } from 'lucide-react';
 import { Visualizer } from '@/components/client/kiosk/Visualizer';
 
-interface Transcription {
-  text: string;
-  isFinal: boolean;
+interface WhisperSegment {
+  text?: string;
+  completed?: boolean;
+}
+
+interface WhisperMessage {
+  text?: string;
+  isFinal?: boolean;
+  message?: string;
+  segments?: WhisperSegment[];
+}
+
+interface LiveHit {
+  fileName: string;
+  snippet: string;
+  score: number;
 }
 
 type ClientLanguage = 'no' | 'en' | 'sv' | 'da';
@@ -25,6 +38,8 @@ export interface WhisperKioskClientProps {
 
 const ENERGY_THRESHOLD = 0.01;
 const SILENCE_DURATION = 1500;
+const LIVE_SEARCH_DELAY = 700;
+const DEFAULT_WHISPER_URL = "wss://whisper.heyklever.app";
 
 function TypewriterText({ text }: { text: string }) {
   const [displayedText, setDisplayedText] = useState('');
@@ -68,6 +83,9 @@ export function WhisperKioskClient({
   const [finalTranscript, setFinalTranscript] = useState<string>('');
   const [n8nResponse, setN8nResponse] = useState<string | null>(null);
   const [isProcessingRAG, setIsProcessingRAG] = useState(false);
+  const [liveHits, setLiveHits] = useState<LiveHit[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [liveSearched, setLiveSearched] = useState(false);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -75,8 +93,56 @@ export function WhisperKioskClient({
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
   const lastSentRef = useRef<string>('');
+  const lastSearchRef = useRef<string>('');
   const processingRef = useRef(false);
+  const serverReadyRef = useRef(false);
+
+  const searchLive = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (trimmed.length < 8 || trimmed === lastSearchRef.current) return;
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+
+      searchTimerRef.current = setTimeout(() => {
+        lastSearchRef.current = trimmed;
+        searchAbortRef.current?.abort();
+        const controller = new AbortController();
+        searchAbortRef.current = controller;
+        setIsSearching(true);
+        setLiveSearched(false);
+
+        fetch("/api/client/live-search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: trimmed,
+            teamId,
+            clientCode,
+          }),
+          signal: controller.signal,
+        })
+          .then(async (response) => {
+            if (!response.ok) return;
+            const data = (await response.json()) as { results?: LiveHit[] };
+            setLiveHits(Array.isArray(data.results) ? data.results : []);
+          })
+          .catch((err: unknown) => {
+            if (err instanceof DOMException && err.name === "AbortError") return;
+            console.error("live-search error:", err);
+          })
+          .finally(() => {
+            if (searchAbortRef.current === controller) {
+              setIsSearching(false);
+              setLiveSearched(true);
+            }
+          });
+      }, LIVE_SEARCH_DELAY);
+    },
+    [clientCode, teamId]
+  );
 
   const handleFinalSentence = useCallback(
     async (text: string) => {
@@ -133,54 +199,80 @@ export function WhisperKioskClient({
 
   const initWebSocket = useCallback(() => {
     return new Promise<void>((resolve, reject) => {
-      if (socketRef.current?.readyState === WebSocket.OPEN) {
+      if (socketRef.current?.readyState === WebSocket.OPEN && serverReadyRef.current) {
         resolve();
         return;
       }
 
-      const wsUrl = process.env.NEXT_PUBLIC_WHISPER_WS_URL || 'ws://localhost:8080';
+      const wsUrl = process.env.NEXT_PUBLIC_WHISPER_WS_URL || DEFAULT_WHISPER_URL;
       try {
         const ws = new WebSocket(wsUrl);
         ws.binaryType = 'arraybuffer';
         socketRef.current = ws;
+        serverReadyRef.current = false;
 
         ws.onopen = () => {
-          setIsReady(true);
           ws.send(
             JSON.stringify({
               uid: clientCode,
               language,
               task: 'transcribe',
-              model: 'base',
+              model: 'tiny',
+              audio_format: 'float32',
               use_vad: false,
             })
           );
-          resolve();
         };
 
         ws.onmessage = (event) => {
+          if (typeof event.data !== 'string') return;
           try {
-            const data: Transcription = JSON.parse(event.data as string);
-            const newText = data.text || '';
+            const data = JSON.parse(event.data) as WhisperMessage;
+            if (data.message === 'SERVER_READY') {
+              serverReadyRef.current = true;
+              setIsReady(true);
+              resolve();
+              return;
+            }
+
+            const segmentText = (data.segments ?? [])
+              .map((segment) => segment.text?.trim() ?? '')
+              .filter(Boolean)
+              .join(' ')
+              .trim();
+            const newText = segmentText || data.text?.trim() || '';
+            if (!newText) return;
+
             setTranscript(newText);
             transcriptRef.current = newText;
-            if (data.isFinal && newText.trim()) {
+            searchLive(newText);
+            if (data.isFinal) {
               handleFinalSentence(newText);
             }
           } catch {
-            const text = (event.data as string) || '';
+            const text = event.data.trim();
+            if (!text) return;
             setTranscript(text);
             transcriptRef.current = text;
+            searchLive(text);
           }
         };
 
-        ws.onclose = () => setIsReady(false);
+        ws.onclose = () => {
+          serverReadyRef.current = false;
+          setIsReady(false);
+        };
         ws.onerror = (err) => reject(err);
+        window.setTimeout(() => {
+          if (!serverReadyRef.current && socketRef.current === ws) {
+            reject(new Error("Whisper ble ikke klar"));
+          }
+        }, 8000);
       } catch (error) {
         reject(error);
       }
     });
-  }, [clientCode, handleFinalSentence, language]);
+  }, [clientCode, handleFinalSentence, language, searchLive]);
 
   useEffect(() => {
     initWebSocket().catch(console.error);
@@ -189,19 +281,20 @@ export function WhisperKioskClient({
     };
   }, [initWebSocket]);
 
-  const calculateRMS = (buffer: ArrayBuffer) => {
-    const int16Data = new Int16Array(buffer);
-    let sumSquares = 0.0;
-    for (let i = 0; i < int16Data.length; i++) {
-      const floatVal = int16Data[i] / 0x7fff;
-      sumSquares += floatVal * floatVal;
+  const calculateRMS = (samples: Float32Array) => {
+    let sumSquares = 0;
+    for (let i = 0; i < samples.length; i++) {
+      sumSquares += samples[i] * samples[i];
     }
-    return Math.sqrt(sumSquares / (int16Data.length || 1));
+    return Math.sqrt(sumSquares / (samples.length || 1));
   };
 
   const startRecording = async () => {
     try {
       lastSentRef.current = '';
+      lastSearchRef.current = '';
+      setLiveHits([]);
+      setLiveSearched(false);
       await initWebSocket();
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, sampleRate: 16000 },
@@ -225,13 +318,13 @@ export function WhisperKioskClient({
       workletNodeRef.current = workletNode;
 
       workletNode.port.onmessage = (event) => {
-        const int16Buffer = event.data as ArrayBuffer;
+        const samples = new Float32Array(event.data as ArrayBuffer);
 
-        if (socketRef.current?.readyState === WebSocket.OPEN) {
-          socketRef.current.send(int16Buffer);
+        if (serverReadyRef.current && socketRef.current?.readyState === WebSocket.OPEN) {
+          socketRef.current.send(samples);
         }
 
-        const rms = calculateRMS(int16Buffer);
+        const rms = calculateRMS(samples);
         if (rms > ENERGY_THRESHOLD) {
           if (silenceTimerRef.current) {
             clearTimeout(silenceTimerRef.current);
@@ -246,9 +339,12 @@ export function WhisperKioskClient({
         }
       };
 
+      const silent = audioCtx.createGain();
+      silent.gain.value = 0;
       source.connect(analyserNode);
       analyserNode.connect(workletNode);
-      workletNode.connect(audioCtx.destination);
+      workletNode.connect(silent);
+      silent.connect(audioCtx.destination);
 
       setIsRecording(true);
     } catch (err) {
@@ -263,6 +359,10 @@ export function WhisperKioskClient({
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
     }
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current);
+    }
+    searchAbortRef.current?.abort();
 
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     audioContextRef.current?.close();
@@ -342,6 +442,22 @@ export function WhisperKioskClient({
                 <p className="text-xl sm:text-2xl leading-relaxed font-medium min-h-[4rem]">
                   {transcript || <span className="text-white/40 italic">Lytter…</span>}
                 </p>
+                {(isSearching || liveSearched || liveHits.length > 0) && (
+                  <div className="mt-6 space-y-3 border-t border-white/10 pt-5">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-emerald-300/80">
+                      {isSearching ? "Søker i kunnskapsbasen…" : "Treff mens du snakker"}
+                    </p>
+                    {liveSearched && liveHits.length === 0 && !isSearching && (
+                      <p className="text-sm text-white/50">Ingen treff i kunnskapsbasen ennå.</p>
+                    )}
+                    {liveHits.map((hit) => (
+                      <div key={`${hit.fileName}-${hit.snippet.slice(0, 24)}`} className="rounded-2xl bg-white/5 px-4 py-3">
+                        <p className="text-xs font-semibold text-emerald-200">{hit.fileName}</p>
+                        <p className="mt-1 text-sm text-white/75 leading-relaxed">{hit.snippet}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
