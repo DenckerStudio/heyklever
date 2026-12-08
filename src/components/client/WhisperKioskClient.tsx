@@ -13,8 +13,30 @@ interface WhisperSegment {
 interface WhisperMessage {
   text?: string;
   isFinal?: boolean;
+  is_final?: boolean;
   message?: string;
+  status?: string;
   segments?: WhisperSegment[];
+}
+
+function extractWhisperText(data: WhisperMessage): string {
+  const fromSegments = (data.segments ?? [])
+    .map((segment) => segment.text?.trim() ?? '')
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  return fromSegments || data.text?.trim() || '';
+}
+
+function whisperTranscriptIsFinal(data: WhisperMessage): boolean {
+  if (data.isFinal === true || data.is_final === true) {
+    return true;
+  }
+  const segments = data.segments ?? [];
+  if (segments.length === 0) {
+    return false;
+  }
+  return segments[segments.length - 1]?.completed === true;
 }
 
 interface LiveHit {
@@ -209,6 +231,11 @@ export function WhisperKioskClient({
         return;
       }
 
+      const existing = socketRef.current;
+      if (existing && existing.readyState !== WebSocket.CLOSED) {
+        existing.close();
+      }
+
       const wsUrl = process.env.NEXT_PUBLIC_WHISPER_WS_URL || DEFAULT_WHISPER_URL;
       try {
         const ws = new WebSocket(wsUrl);
@@ -230,7 +257,7 @@ export function WhisperKioskClient({
               language: whisperLanguage(language),
               task: 'transcribe',
               audio_format: 'float32',
-              use_vad: false,
+              use_vad: true,
             })
           );
         };
@@ -245,19 +272,18 @@ export function WhisperKioskClient({
               finish();
               return;
             }
+            if (data.status === 'ERROR') {
+              console.error('Whisper server error:', data.message ?? data);
+              return;
+            }
 
-            const segmentText = (data.segments ?? [])
-              .map((segment) => segment.text?.trim() ?? '')
-              .filter(Boolean)
-              .join(' ')
-              .trim();
-            const newText = segmentText || data.text?.trim() || '';
+            const newText = extractWhisperText(data);
             if (!newText) return;
 
             setTranscript(newText);
             transcriptRef.current = newText;
             searchLive(newText);
-            if (data.isFinal) {
+            if (whisperTranscriptIsFinal(data)) {
               handleFinalSentence(newText);
             }
           } catch {
@@ -298,13 +324,6 @@ export function WhisperKioskClient({
     });
   }, [clientCode, handleFinalSentence, language, searchLive]);
 
-  useEffect(() => {
-    initWebSocket().catch(console.error);
-    return () => {
-      socketRef.current?.close();
-    };
-  }, [initWebSocket]);
-
   const calculateRMS = (samples: Float32Array) => {
     let sumSquares = 0;
     for (let i = 0; i < samples.length; i++) {
@@ -321,15 +340,20 @@ export function WhisperKioskClient({
       setLiveSearched(false);
       await initWebSocket();
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, sampleRate: 16000 },
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+        },
       });
       mediaStreamRef.current = stream;
 
       const audioCtx = new (window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)({
-        sampleRate: 16000,
-      });
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
       audioContextRef.current = audioCtx;
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
 
       await audioCtx.audioWorklet.addModule('/audio-processor.js');
 
