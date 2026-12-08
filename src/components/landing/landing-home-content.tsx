@@ -1,159 +1,104 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect, useLayoutEffect, useRef } from "react";
 import { useReducedMotion } from "motion/react";
-import { LandingNavbar } from "@/components/landing/landing-navbar";
-import { HeroSection } from "@/components/landing/hero-section";
-import { FeaturesTicker } from "@/components/landing/features-ticker";
-import { MarqueeSection } from "@/components/landing/marquee-section";
-import { StatsSection } from "@/components/landing/stats-section";
+import { LandingNav } from "@/components/landing/landing-nav";
+import { ScrollHero } from "@/components/landing/scroll-hero";
+import { IntegrationsMarquee } from "@/components/landing/integrations-marquee";
+import { FeaturesBento } from "@/components/landing/features-bento";
+import { StatsBand } from "@/components/landing/stats-band";
+import { HowItWorksSection } from "@/components/landing/how-it-works-section";
 import { BenefitsSection } from "@/components/landing/benefits-section";
-import { TestimonialsSection } from "@/components/landing/testimonials-section";
-import { HowItWorks } from "@/components/landing/how-it-works";
-import { ContactSection, CtaBanner } from "@/components/landing/contact-section";
+import { TestimonialsMarquee } from "@/components/landing/testimonials-marquee";
+import { CtaBanner, PricingSection } from "@/components/landing/pricing-section";
+import { FaqSection } from "@/components/landing/faq-section";
 import { LandingFooter } from "@/components/landing/landing-footer";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const LANDING_VIDEO_SRC = "technology-binary-code-background.mp4";
+function LandingBackdrop() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion() ?? false;
 
-export function LandingHomeContent() {
-  const backdropVideoRef = useRef<HTMLVideoElement>(null);
-  const backdropVideoWrapRef = useRef<HTMLDivElement>(null);
-  const heroMarqueePinStageRef = useRef<HTMLDivElement>(null);
-  const marqueeOverlayScrollerRef = useRef<HTMLDivElement>(null);
-  const marqueeOverlaySlideRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion() ?? false;
-
-  useEffect(() => {
-    const v = backdropVideoRef.current;
-    if (!v) return;
-    void v.play().catch(() => {});
-  }, [reduceMotion]);
-
-  /** Recalculate triggers after layout (Lenis + pins + async content) */
-  useLayoutEffect(() => {
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => ScrollTrigger.refresh());
-    });
-    return () => cancelAnimationFrame(id);
-  }, [reduceMotion]);
-
-  /** Full opacity during hero (laptop screen); fade down after scroll passes the hero pin */
   useGSAP(
     () => {
-      if (reduceMotion) return;
+      if (reduce) return;
+      const root = rootRef.current;
+      if (!root) return;
 
-      const video = backdropVideoRef.current;
-      if (!video) return;
-
-      gsap.set(video, { opacity: 1 });
-
-      const ctx = gsap.context(() => {
-        gsap.fromTo(
-          video,
-          { opacity: 1 },
-          {
-            opacity: 0.05,
+      const mm = gsap.matchMedia();
+      mm.add("(min-width: 768px)", () => {
+        const layers = root.querySelectorAll<HTMLElement>("[data-parallax]");
+        layers.forEach((layer) => {
+          const speed = Number(layer.dataset.parallax ?? "0");
+          gsap.to(layer, {
+            y: () => speed * window.innerHeight,
             ease: "none",
             scrollTrigger: {
-              start: () =>
-                ScrollTrigger.getById("hero-pin")?.end ?? Number.MAX_SAFE_INTEGER,
-              end: () => {
-                const heroEnd = ScrollTrigger.getById("hero-pin")?.end;
-                if (heroEnd === undefined) return Number.MAX_SAFE_INTEGER;
-                return heroEnd + window.innerHeight * 0.42;
-              },
-              scrub: 0.35,
+              trigger: document.body,
+              start: "top top",
+              end: "bottom bottom",
+              scrub: true,
               invalidateOnRefresh: true,
             },
-          },
-        );
+          });
+        });
       });
 
-      return () => ctx.revert();
+      return () => mm.revert();
     },
-    { dependencies: [reduceMotion] },
+    { dependencies: [reduce], scope: rootRef },
   );
 
   return (
-    <>
+    <div ref={rootRef} className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
       <div
-        ref={backdropVideoWrapRef}
-        className="pointer-events-none fixed inset-0 z-0 will-change-transform"
-        style={{ transformOrigin: "71% 41.5%" }}
-        aria-hidden
-      >
-        <video
-          ref={backdropVideoRef}
-          className={`absolute left-1/2 top-1/2 z-0 h-auto w-auto min-h-[100dvh] min-w-[100vw] -translate-x-1/2 -translate-y-1/2 object-cover ${reduceMotion ? "opacity-[0.05]" : ""}`}
-          src={LANDING_VIDEO_SRC}
-          muted
-          loop
-          playsInline
-          preload="auto"
-          autoPlay={!reduceMotion}
-          aria-hidden
-        />
-      </div>
+        data-parallax="-0.18"
+        className="absolute -left-40 top-[-12%] h-[42rem] w-[42rem] rounded-full bg-indigo-600/25 blur-[110px]"
+      />
+      <div
+        data-parallax="0.22"
+        className="absolute -right-24 top-[28%] h-[34rem] w-[34rem] rounded-full bg-violet-600/20 blur-[120px]"
+      />
+      <div
+        data-parallax="-0.1"
+        className="absolute bottom-[-8%] left-[20%] h-[28rem] w-[28rem] rounded-full bg-fuchsia-600/15 blur-[100px]"
+      />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_55%)]" />
+      <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(rgba(255,255,255,0.09)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(to_bottom,#000_20%,transparent_85%)]" />
+    </div>
+  );
+}
 
-      <main className="relative z-10 min-h-screen overflow-x-hidden bg-transparent text-white">
-        <LandingNavbar />
+export function LandingHomeContent() {
+  useEffect(() => {
+    const previous = document.body.style.backgroundColor;
+    document.body.style.backgroundColor = "#050508";
+    return () => {
+      document.body.style.backgroundColor = previous;
+    };
+  }, []);
 
-        {reduceMotion ? (
-          <>
-            <div className="relative">
-              <HeroSection
-                backdropVideoRef={backdropVideoRef}
-                backdropVideoWrapRef={backdropVideoWrapRef}
-              />
-            </div>
-            <MarqueeSection />
-          </>
-        ) : (
-          <div
-            ref={heroMarqueePinStageRef}
-            className="relative min-h-[100dvh] w-full overflow-hidden"
-          >
-            <div className="relative h-[100dvh] min-h-[100dvh] w-full">
-              <div className="absolute inset-0 z-0">
-                <HeroSection
-                  backdropVideoRef={backdropVideoRef}
-                  backdropVideoWrapRef={backdropVideoWrapRef}
-                  heroPinStageRef={heroMarqueePinStageRef}
-                  marqueeOverlaySlideRef={marqueeOverlaySlideRef}
-                />
-              </div>
-              <div
-                ref={marqueeOverlayScrollerRef}
-                className="pointer-events-none absolute inset-0 z-[55] overflow-x-hidden overflow-y-auto"
-              >
-                <div
-                  ref={marqueeOverlaySlideRef}
-                  className="pointer-events-auto h-full min-h-[100dvh] w-full min-w-[100vw] max-w-none will-change-transform shadow-[inset_4px_0_24px_rgba(0,0,0,0.35)]"
-                >
-                  <MarqueeSection
-                    suppressScrollPinForHeroOverlay
-                    overlayScrollerRef={marqueeOverlayScrollerRef}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-        <StatsSection />
-          <FeaturesTicker />
-          <BenefitsSection />
-          <TestimonialsSection />
-
-        <HowItWorks />
-        <ContactSection />
+  return (
+    <div className="relative min-h-screen bg-[#050508] text-white">
+      <LandingBackdrop />
+      <LandingNav />
+      <main id="main" className="relative z-10">
+        <ScrollHero />
+        <IntegrationsMarquee />
+        <FeaturesBento />
+        <StatsBand />
+        <HowItWorksSection />
+        <BenefitsSection />
+        <TestimonialsMarquee />
+        <PricingSection />
+        <FaqSection />
         <CtaBanner />
         <LandingFooter />
       </main>
-    </>
+    </div>
   );
 }

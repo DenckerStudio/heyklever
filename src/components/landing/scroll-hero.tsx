@@ -1,0 +1,163 @@
+"use client";
+
+import Link from "next/link";
+import { hero } from "@/components/landing/landing-copy";
+import { SlatShutterHero } from "@/components/ui/slat-shutter-hero";
+
+const coverSvg = encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <radialGradient id="a" cx="22%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#312e81" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#050508" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b" cx="82%" cy="72%" r="48%">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#050508" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="c" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1020"/>
+      <stop offset="100%" stop-color="#050508"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#c)"/>
+  <rect width="1600" height="900" fill="url(#a)"/>
+  <rect width="1600" height="900" fill="url(#b)"/>
+  <g fill="none" stroke="#a5b4fc" stroke-opacity="0.35" stroke-width="1.2">
+    <path d="M120 640 C 360 420, 620 760, 900 520 S 1280 280, 1500 460"/>
+    <circle cx="800" cy="430" r="180"/>
+  </g>
+</svg>
+`);
+
+const COVER_SRC = `data:image/svg+xml;charset=utf-8,${coverSvg}`;
+
+function HeroActions() {
+  return (
+    <>
+      <Link
+        href={hero.primaryCta.href}
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 text-sm font-semibold text-black transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      >
+        {hero.primaryCta.label}
+      </Link>
+      <Link
+        href={hero.secondaryCta.href}
+        className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 bg-white/5 px-5 text-sm font-medium text-white backdrop-blur-md transition hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
+      >
+        {hero.secondaryCta.label}
+      </Link>
+    </>
+  );
+}
+
+export function WorkspaceMock({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-white/10 bg-[#0c0c14]/90 shadow-[0_30px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl"
+    >
+      <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+        <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+        <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
+        <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
+        <span className="ml-3 text-xs text-white/40">Klever workspace</span>
+      </div>
+      <div className={`grid ${compact ? "grid-cols-1" : "md:grid-cols-[200px_1fr]"}`}>
+        <div className={`${compact ? "hidden" : "hidden border-r border-white/10 p-4 md:block"}`}>
+          <p className="text-[11px] uppercase tracking-[0.16em] text-white/35">Sources</p>
+          <ul className="mt-3 space-y-2 text-sm text-white/70">
+            {["Drive / Policies", "OneDrive / SOPs", "Uploaded briefs"].map((item) => (
+              <li key={item} className="rounded-lg bg-white/[0.04] px-3 py-2">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="space-y-3 p-4 sm:p-5">
+          <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-indigo-500/20 px-4 py-3 text-sm text-indigo-50">
+            Where is the onboarding SLA for new client pages?
+          </div>
+          <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-white/10 bg-white/[0.04] px-4 py-3 text-sm leading-relaxed text-white/80">
+            Client pages go live after the knowledge index finishes. Growth includes 3 published pages;
+            the answer cites the onboarding SOP and the latest setup note.
+          </div>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {hero.beats.map((beat) => (
+              <span
+                key={beat.label}
+                className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-white/60"
+              >
+                <span className="text-indigo-300">{beat.label}</span>
+                <span className="mx-1.5 text-white/20">·</span>
+                {beat.title}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StaticHero() {
+  return (
+    <section className="relative overflow-hidden px-6 pb-16 pt-28 sm:pt-32">
+      <div className="mx-auto flex max-w-6xl flex-col gap-10">
+        <div className="max-w-3xl">
+          <p className="text-xs font-medium uppercase tracking-[0.22em] text-indigo-200/80">{hero.kicker}</p>
+          <h1 className="mt-4 text-balance text-[clamp(2.4rem,9vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">
+            {hero.revealTitle[0]}
+            <span className="block bg-gradient-to-r from-indigo-300 via-violet-300 to-purple-300 bg-clip-text text-transparent">
+              {hero.revealTitle[1]}
+            </span>
+          </h1>
+          <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-white/65">{hero.caption}</p>
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <HeroActions />
+          </div>
+        </div>
+        <WorkspaceMock compact />
+      </div>
+    </section>
+  );
+}
+
+export function ScrollHero() {
+  return (
+    <>
+      <style>{`
+        .landing-hero-static { display: block; }
+        .landing-hero-scrub { display: none; }
+        @media (min-width: 768px) {
+          .landing-hero-static { display: none; }
+          .landing-hero-scrub { display: block; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .landing-hero-static { display: block !important; }
+          .landing-hero-scrub { display: none !important; }
+        }
+      `}</style>
+      <div className="landing-hero-static">
+        <StaticHero />
+      </div>
+      <div className="landing-hero-scrub">
+        <SlatShutterHero
+          coverSrc={COVER_SRC}
+          coverTitle={hero.coverTitle}
+          revealTitle={hero.revealTitle}
+          kicker={hero.kicker}
+          caption={hero.caption}
+          actions={<HeroActions />}
+          revealContent={
+            <div className="flex h-full items-start justify-center px-6 pb-[28vh] pt-28 sm:px-10">
+              <WorkspaceMock />
+            </div>
+          }
+          slats={8}
+          length={2.5}
+        />
+      </div>
+    </>
+  );
+}
