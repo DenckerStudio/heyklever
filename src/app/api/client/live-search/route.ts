@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const query = String(body.query ?? body.message ?? "").trim();
     const teamId = String(body.teamId ?? "").trim();
-    const clientCode = String(body.clientCode ?? "").trim();
+    const clientCode = String(body.clientCode ?? "").trim().toUpperCase();
 
     if (query.length < 8 || !teamId || !clientCode) {
       return NextResponse.json(
