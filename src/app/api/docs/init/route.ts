@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export async function POST(_req: NextRequest) {
   try {
@@ -20,8 +21,8 @@ export async function POST(_req: NextRequest) {
 
     // Initialize Admin Client for Storage Operations
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
-    const admin = createClient(supabaseUrl, serviceKey);
+    const serviceKey = getSupabaseSecretKey();
+    const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
     const bucket = "team-files";
 
     const userId = session.user.id;

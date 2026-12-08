@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { searchTeamVectors } from "@/lib/rag/live-vector-search";
 import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export const dynamic = "force-dynamic";
 
@@ -26,12 +27,12 @@ export async function POST(req: NextRequest) {
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const serviceKey = getSupabaseSecretKey();
     if (!supabaseUrl || !serviceKey) {
       return NextResponse.json({ error: "Supabase is not configured" }, { status: 500 });
     }
 
-    const admin = createClient(supabaseUrl, serviceKey);
+    const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
     const { data: clientUrl, error } = await admin
       .from("client_urls")
       .select("id, settings")

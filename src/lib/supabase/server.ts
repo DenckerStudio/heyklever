@@ -1,14 +1,16 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { getSupabasePublishableKey, getSupabaseSecretKey, supabaseFetch } from '@/lib/supabase/keys';
 
 export async function createSupabaseServerClient() {
 	const cookieStore = await cookies();
 	const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-	const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string;
-	if (!supabaseUrl || !supabaseAnonKey) {
-		throw new Error('Missing Supabase env: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY');
+	const publishableKey = getSupabasePublishableKey();
+	if (!supabaseUrl) {
+		throw new Error('Missing Supabase env: NEXT_PUBLIC_SUPABASE_URL');
 	}
-	return createServerClient(supabaseUrl, supabaseAnonKey, {
+	return createServerClient(supabaseUrl, publishableKey, {
+		global: { fetch: supabaseFetch(publishableKey) },
 		cookies: {
 			get(name) {
 				return cookieStore.get(name)?.value;
@@ -32,14 +34,14 @@ export async function getServerUser() {
 
 export function createSupabaseServiceRoleClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
-  if (!supabaseUrl || !serviceKey) {
-    throw new Error('Missing Supabase env: NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
+  const secretKey = getSupabaseSecretKey();
+  if (!supabaseUrl) {
+    throw new Error('Missing Supabase env: NEXT_PUBLIC_SUPABASE_URL');
   }
-  // Using fetch directly without cookie binding; service key bypasses RLS
+  // Using fetch directly without cookie binding; the secret key bypasses RLS
   return {
     url: supabaseUrl,
-    key: serviceKey,
+    key: secretKey,
   };
 }
 

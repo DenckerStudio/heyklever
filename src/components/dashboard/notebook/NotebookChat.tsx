@@ -509,20 +509,26 @@ export const NotebookChat = forwardRef<NotebookChatRef, NotebookChatProps>(({ te
                     publicRes.json(),
                 ]);
 
-                const mapFiles = (files: Array<{ id?: string; name: string; metadata?: { mimetype?: string } }>, scope: string): NotebookMentionItem[] => 
+                const mapFiles = (files: Array<{ id?: string; name: string; type?: 'file' | 'folder'; metadata?: { mimetype?: string } | null }>, scope: string): NotebookMentionItem[] => 
                     files
-                        .filter(f => f.name !== '.keep' && f.name !== 'private' && f.name !== 'public')
+                        .filter(f => f.name !== '.keep' && !f.name.startsWith('.'))
                         .map(f => ({
                             id: f.id || `${scope}-${f.name}`,
                             name: f.name,
                             path: `${scope}/${f.name}`,
-                            type: f.metadata ? 'file' as const : 'folder' as const,
+                            type: f.type ?? (f.metadata ? 'file' as const : 'folder' as const),
                         }));
 
+                const seen = new Set<string>();
                 const allFiles = [
                     ...mapFiles(privateData.files || [], 'private'),
                     ...mapFiles(publicData.files || [], 'public'),
-                ];
+                ].filter((file) => {
+                    const key = `${file.type}:${file.name}`;
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
                 
                 setAvailableFiles(allFiles);
             } catch (error) {

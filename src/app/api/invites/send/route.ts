@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient, createSupabaseServiceRoleClient, getServerUser } from "@/lib/supabase/server";
+import { supabaseSecretHeaders } from "@/lib/supabase/keys";
 import { buildInviteUrl, sendTeamInviteEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest) {
@@ -46,10 +47,7 @@ export async function POST(req: NextRequest) {
     // Determine if the invited email already has an account
     const { url: adminUrl, key: serviceKey } = createSupabaseServiceRoleClient();
     const profileRes = await fetch(`${adminUrl}/rest/v1/profiles?email=eq.${encodeURIComponent(email)}&select=id`, {
-      headers: {
-        Authorization: `Bearer ${serviceKey}`,
-        apikey: serviceKey,
-      },
+      headers: supabaseSecretHeaders(serviceKey),
     });
     const existingProfiles = profileRes.ok ? await profileRes.json() : [];
     const isRegistered = Array.isArray(existingProfiles) && existingProfiles.length > 0;

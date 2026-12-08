@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { getSupabasePublishableKey, supabaseFetch } from '@/lib/supabase/keys';
 
 function createMiddlewareSupabaseClient(req: NextRequest, res: NextResponse) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string;
-    return createServerClient(supabaseUrl, supabaseAnonKey, {
+    const publishableKey = getSupabasePublishableKey();
+    return createServerClient(supabaseUrl, publishableKey, {
+		global: { fetch: supabaseFetch(publishableKey) },
 		cookies: {
 			get(name) {
 				return req.cookies.get(name)?.value;

@@ -102,11 +102,12 @@ export interface NotebookFolderViewRef {
 interface SupabaseStorageFile {
   id?: string;
   name: string;
+  type?: "file" | "folder";
   metadata?: {
     mimetype?: string;
     size?: number;
     path?: string;
-  };
+  } | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -402,7 +403,7 @@ export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFold
       const storageItems: DriveItem[] = (data.files || []).map((file: SupabaseStorageFile) => ({
         id: file.id || file.name,
         name: file.name,
-        type: file.metadata ? 'file' : 'folder',
+        type: file.type ?? (file.metadata ? 'file' : 'folder'),
         size: file.metadata?.size ? String(file.metadata.size) : undefined,
         modifiedAt: file.updated_at ? new Date(file.updated_at).toLocaleDateString() : undefined,
         provider: 'supabase_storage',
@@ -412,10 +413,10 @@ export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFold
         mimeType: file.metadata?.mimetype
       }));
       
-      // Filter out system folders/files
+      // Hide storage placeholders. Public and Private are real bucket folders.
       const filteredFolders = storageItems.filter(i => {
         const name = i.name.toLowerCase();
-        return i.type === 'folder' && name !== "private" && name !== "public" && name !== ".keep" && name !== scope;
+        return i.type === 'folder' && name !== ".keep" && !name.startsWith(".");
       });
       
       // Get root-level files (not in any folder)
@@ -476,7 +477,7 @@ export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFold
       const storageItems: DriveItem[] = (data.files || []).map((file: SupabaseStorageFile) => ({
         id: file.id || file.name,
         name: file.name,
-        type: file.metadata ? 'file' : 'folder',
+        type: file.type ?? (file.metadata ? 'file' : 'folder'),
         size: file.metadata?.size ? String(file.metadata.size) : undefined,
         provider: 'supabase_storage',
         path: folder.path ? `${folder.path}/${file.name}` : file.name,
