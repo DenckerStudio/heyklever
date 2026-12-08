@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createPostgresChannel } from "@/lib/supabase/realtime-channel";
 import { BentoGrid, BentoGridItem } from "@/components/ui/bento-grid";
 import {
   TopicCloud,
@@ -303,8 +304,7 @@ export function KnowledgeBaseView({
     if (!teamId) return;
     
     const supabase = createSupabaseBrowserClient();
-    const channel = supabase
-      .channel(`documents-changes-${teamId}:${crypto.randomUUID()}`)
+    const channel = createPostgresChannel(supabase, `documents-changes-${teamId}`)
       .on(
         'postgres_changes',
         {
