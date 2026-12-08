@@ -64,6 +64,7 @@ export interface ClientUrlSettings {
   // File access
   fileAccessMode?: FileAccessMode;
   allowedFileIds?: string[];
+  interfaceMode?: "chat" | "whisper_kiosk";
 }
 
 interface ClientUrl {
@@ -929,6 +930,26 @@ function ClientUrlCard({
                 {/* Language & Behavior Section */}
                 <SettingsSection title="Language & Behavior" icon={Languages}>
                   <div className="space-y-4">
+                    <SettingRow
+                      label="Public interface"
+                      description="Chat UI or Whisper voice kiosk (wss://whisper.heyklever.app)"
+                    >
+                      <Select
+                        value={settings.interfaceMode || "chat"}
+                        onValueChange={(value) =>
+                          handleSelectChange("interfaceMode", value as "chat" | "whisper_kiosk")
+                        }
+                      >
+                        <SelectTrigger className="w-[180px] h-9 text-sm">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="chat">AI Chat</SelectItem>
+                          <SelectItem value="whisper_kiosk">Whisper kiosk</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </SettingRow>
+
                     {/* Language */}
                     <SettingRow
                       label="Response Language"

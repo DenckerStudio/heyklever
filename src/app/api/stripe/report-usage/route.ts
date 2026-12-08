@@ -1,18 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Stripe from 'stripe';
-import { createClient } from '@supabase/supabase-js';
+import { stripe } from '@/lib/stripe/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { usageTrackingService } from '@/lib/services/usage-tracking';
 
 export const runtime = 'nodejs';
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string, {
-  apiVersion: '2025-09-30.clover' as any,
-});
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 // Helper to map addon + type to meter event name
 function getMeterEventName(addonSlug: string, type?: 'input' | 'output'): string {

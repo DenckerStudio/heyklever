@@ -1,10 +1,12 @@
-import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { minioClient, ensureTeamBucket, getTeamBucketName } from "@/lib/storage/minio";
+import { createMemberFolder } from "@/lib/storage/member-folders";
+import {
+  createSupabaseStorageFolder,
+  type CreateSupabaseFolderResult,
+  getDefaultBucket,
+} from "@/lib/storage/team-storage";
 
-export type CreateTeamFolderResult = {
-  success: boolean;
-  message?: string;
+export type CreateTeamFolderResult = CreateSupabaseFolderResult & {
   folderId?: string;
   folderName?: string;
   folderUrl?: string;
@@ -15,7 +17,6 @@ export type CreateTeamFolderResult = {
 /**
  * Creates the default Supabase Storage folder structure for a team and
  * inserts the corresponding row in team_folders.
- * Used when a team is created so all teams have consistent storage.
  */
 export async function createTeamFolder(
   teamId: string,
@@ -23,50 +24,56 @@ export async function createTeamFolder(
   userId: string
 ): Promise<CreateTeamFolderResult> {
   try {
-    const bucket = await ensureTeamBucket(teamId);
+    const folderResult = await createSupabaseStorageFolder(teamId, teamName);
+    if (!folderResult.success || !folderResult.folderId) {
+      return {
+        success: false,
+        message: folderResult.message || "Failed to create storage folder",
+      };
+    }
 
-    // Files live directly in the bucket root. Create .keep and Members structure only.
-    const keepPath = ".keep";
-    const membersPath = "Members/.keep";
-    const userMemberPath = `Members/${userId}/.keep`;
+    await createMemberFolder(teamId, userId).catch((err) =>
+      console.error("Error creating member folder:", err)
+    );
 
-    await Promise.all([
-      minioClient.putObject(bucket, keepPath, ""),
-      minioClient.putObject(bucket, membersPath, ""),
-      minioClient.putObject(bucket, userMemberPath, ""),
-    ]).catch((err) => console.error("Error creating MinIO folder structure:", err));
+    const bucket = folderResult.storageBucket || getDefaultBucket();
+    const teamCode = teamId.substring(0, 8).toUpperCase();
+    const mainNamespace = `team_${teamCode}_main`;
+    const publicNamespace = `team_${teamCode}_public`;
+    const privateNamespace = `team_${teamCode}_private`;
 
-    // Store team folder in database (folder_id empty = root of bucket)
     const supabase = await createSupabaseServerClient();
     const { error: dbError } = await supabase.from("team_folders").insert({
       team_id: teamId,
-      provider: "minio",
-      folder_id: "",
-      folder_name: `${teamName} - MinIO`,
-      folder_url: `minio://${bucket}`,
+      provider: "supabase_storage",
+      folder_id: folderResult.folderId,
+      folder_name: folderResult.folderName || `${teamName} - Supabase`,
+      folder_url: folderResult.folderUrl || `supabase://${bucket}/${folderResult.folderId}`,
       storage_bucket: bucket,
-      public_folder_id: "",
-      private_folder_id: "",
+      pinecone_namespace: mainNamespace,
+      public_namespace: publicNamespace,
+      private_namespace: privateNamespace,
+      public_folder_id: folderResult.publicFolderId || folderResult.folderId,
+      private_folder_id: folderResult.privateFolderId || folderResult.folderId,
     });
 
     if (dbError) {
-      console.error("Error storing MinIO team folder:", dbError);
+      console.error("Error storing team folder:", dbError);
       return { success: false, message: `Failed to store folder info: ${dbError.message}` };
     }
 
     return {
       success: true,
-      folderId: "",
-      folderName: `${teamName} - MinIO`,
-      folderUrl: `minio://${bucket}`,
-      publicFolderId: "",
-      privateFolderId: "",
+      folderId: folderResult.folderId,
+      folderName: folderResult.folderName,
+      folderUrl: folderResult.folderUrl,
+      publicFolderId: folderResult.publicFolderId,
+      privateFolderId: folderResult.privateFolderId,
     };
   } catch (error) {
     return {
       success: false,
-      message: `Failed to create MinIO storage folders: ${error instanceof Error ? error.message : "Unknown error"}`,
+      message: `Failed to create storage folders: ${error instanceof Error ? error.message : "Unknown error"}`,
     };
   }
 }
-

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
-import { minioClient, ensureTeamBucket } from "@/lib/storage/minio";
-import { CopyConditions } from "minio";
+import {
+  getTeamStorageContext,
+  moveObject,
+  resolveObjectKey,
+} from "@/lib/storage/team-storage";
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,41 +27,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No team context" }, { status: 400 });
     }
 
-    const { data: teamFolder } = await supabaseServer
-      .from("team_folders")
-      .select("team_id, folder_id")
-      .eq("team_id", teamId)
-      .single();
-
-    if (!teamFolder) {
+    const ctx = await getTeamStorageContext(teamId);
+    if (!ctx) {
       return NextResponse.json({ error: "Team folder not found" }, { status: 404 });
     }
 
-    const bucket = await ensureTeamBucket(teamId);
+    const oldFullPath = resolveObjectKey(ctx, scope, path, session.user.id);
+    const parent = path.split("/").slice(0, -1).join("/");
+    const newRelative = parent ? `${parent}/${newName}` : newName;
+    const newFullPath = resolveObjectKey(ctx, scope, newRelative, session.user.id);
 
-    // Object keys relative to bucket root
-    const oldFullPath = path;
-    const parent = oldFullPath.split("/").slice(0, -1).join("/");
-    const newFullPath = parent ? `${parent}/${newName}` : newName;
-
-    // MinIO doesn't have a direct rename. We must copy then remove.
-    // minioClient.copyObject(bucketName, objectName, sourceObject, conds)
-    // The sourceObject parameter should include the bucket name as a prefix: `/${bucketName}/${objectName}`
-    const sourcePath = `/${bucket}/${oldFullPath}`;
-    
     try {
-      await minioClient.copyObject(bucket, newFullPath, sourcePath, new CopyConditions());
-      await minioClient.removeObject(bucket, oldFullPath);
+      await moveObject(ctx, oldFullPath, newFullPath);
       return NextResponse.json({ success: true, path: newFullPath });
-    } catch (error: any) {
-      console.error("Error renaming in MinIO:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Rename failed";
+      console.error("Error renaming in storage:", error);
+      return NextResponse.json({ error: message }, { status: 500 });
     }
-
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }
 }
-
-
-

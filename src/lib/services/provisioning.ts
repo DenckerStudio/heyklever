@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { 
   Configuration, 
   VPSVirtualMachineApi, 
@@ -9,17 +9,6 @@ import {
   VPSV1VirtualMachineSetupRequest,
   VPSV1VirtualMachineDockerManagerUpRequest
 } from 'hostinger-api-sdk';
-
-// Initialize Service Role Client for admin operations
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false
-  }
-});
 
 /**
  * Get Hostinger API key from environment
