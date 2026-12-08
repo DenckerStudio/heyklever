@@ -118,7 +118,7 @@ export function NotebookTools({
     fetchSessions();
     
     const channel = supabase
-      .channel('search_analytics_changes')
+      .channel(`search_analytics_changes:${teamId}:${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {

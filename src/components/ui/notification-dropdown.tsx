@@ -124,7 +124,7 @@ export function NotificationDropdown({ className }: NotificationDropdownProps) {
 
     // Subscribe to realtime changes
     const channel = supabase
-      .channel(`notifications:${currentTeam.id}`)
+      .channel(`notifications:${currentTeam.id}:${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {

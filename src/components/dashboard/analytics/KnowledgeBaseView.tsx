@@ -304,7 +304,7 @@ export function KnowledgeBaseView({
     
     const supabase = createSupabaseBrowserClient();
     const channel = supabase
-      .channel(`documents-changes-${teamId}`)
+      .channel(`documents-changes-${teamId}:${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         {
