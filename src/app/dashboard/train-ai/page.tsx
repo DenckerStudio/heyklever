@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: "Train AI | Klever",
-  description: "Train your AI Agent with documents, URLs, and audio files to generate intelligent content.",
+  title: "Create content | Klever",
+  description: "Generate documents for your knowledge base.",
 };
 
 export default function TrainAIPage() {
-  return null;
+  redirect("/dashboard/knowledge/create");
 }

@@ -11,8 +11,7 @@ const OverviewView = lazy(() => import('./OverviewView').then(m => ({ default: m
 const TeamView = lazy(() => import('@/app/dashboard/team/page'));
 const BillingView = lazy(() => import('@/app/dashboard/billing/page'));
 const AnalyticsView = lazy(() => import('./AnalyticsView').then(m => ({ default: m.AnalyticsView })));
-const TrainAIView = lazy(() => import('./TrainAIView').then(m => ({ default: m.TrainAIView })));
-const AssetsView = lazy(() => import('./AssetsView').then(m => ({ default: m.AssetsView })));
+const KnowledgeHubView = lazy(() => import('@/components/knowledge/KnowledgeHubView').then(m => ({ default: m.KnowledgeHubView })));
 
 // Loading fallback component
 function ViewLoadingFallback() {
@@ -36,10 +35,11 @@ function getViewComponent(view: DashboardView): React.LazyExoticComponent<React.
       return BillingView;
     case 'analytics':
       return AnalyticsView;
+    case 'knowledge':
     case 'train-ai':
-      return TrainAIView;
+      return KnowledgeHubView;
     case 'assets':
-      return AssetsView;
+      return OverviewView;
     default:
       return null;
   }
@@ -111,8 +111,8 @@ export function DashboardViewRenderer({
             />
           ) : currentView === 'overview' ? (
             <OverviewView />
-          ) : currentView === 'assets' ? (
-            <AssetsView />
+          ) : currentView === 'knowledge' || currentView === 'train-ai' ? (
+            <KnowledgeHubView />
           ) : (
             <ViewComponent />
           )}

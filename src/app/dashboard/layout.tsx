@@ -14,7 +14,6 @@ import {
   AnimatedNotebookIcon,
   AnimatedDashboardIcon,
   AnimatedTeamIcon,
-  AnimatedPackageIcon,
   AnimatedBrainIcon,
   AnimatedChartIcon,
   AnimatedCreditCardIcon,
@@ -87,7 +86,7 @@ const viewTitleMap: Record<DashboardView, string> = {
   'notebook': 'Dashboard',
   'overview': 'Overview',
   'team': 'Team',
-  'assets': 'Assets',
+  'assets': 'Overview',
   'billing': 'Billing',
   'analytics': 'Analytics',
   'settings': 'Settings',
@@ -95,7 +94,8 @@ const viewTitleMap: Record<DashboardView, string> = {
   'public-docs': 'Docs',
   'features': 'Features',
   'chat': 'Chat',
-  'train-ai': 'Train AI',
+  'train-ai': 'Knowledge',
+  'knowledge': 'Knowledge',
   'welcome': 'Welcome',
 };
 
@@ -162,13 +162,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 				navItem("Notebook", "notebook", AnimatedNotebookIcon),
 				navItem("Overview", "overview", AnimatedDashboardIcon),
 				navItem("Team", "team", AnimatedTeamIcon),
-				navItem("Assets", "assets", AnimatedPackageIcon),
 			],
 		},
 		{
-			label: "AI",
+			label: "Knowledge",
 			links: [
-				navItem("Train AI", "train-ai", AnimatedBrainIcon),
+				navItem("Knowledge", "knowledge", AnimatedBrainIcon),
 			],
 		},
 		{

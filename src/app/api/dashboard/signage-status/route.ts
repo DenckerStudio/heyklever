@@ -3,7 +3,8 @@ import { getServerUser, createSupabaseServerClient } from '@/lib/supabase/server
 
 /**
  * GET /api/dashboard/signage-status
- * Returns digital signage players and status for the current team.
+ * Deprecated: signage is no longer shown in the dashboard. Kept so existing
+ * n8n pollers and historical `signage_players` rows are not broken.
  */
 export async function GET() {
 	const user = await getServerUser();

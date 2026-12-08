@@ -3,27 +3,29 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
-export type DashboardView = 
-  | 'notebook' 
+export type DashboardView =
+  | 'notebook'
   | 'overview'
-  | 'team' 
+  | 'team'
   | 'assets'
-  | 'billing' 
-  | 'analytics' 
-  | 'settings' 
+  | 'billing'
+  | 'analytics'
+  | 'settings'
   | 'docs'
   | 'public-docs'
   | 'features'
   | 'chat'
   | 'train-ai'
+  | 'knowledge'
   | 'welcome';
 
-// Map URL paths to view names
+export type KnowledgeTab = 'sources' | 'library' | 'health' | 'share' | 'create';
+
 const pathToView: Record<string, DashboardView> = {
   '/dashboard': 'notebook',
   '/dashboard/overview': 'overview',
   '/dashboard/team': 'team',
-  '/dashboard/assets': 'assets',
+  '/dashboard/assets': 'overview',
   '/dashboard/billing': 'billing',
   '/dashboard/analytics': 'analytics',
   '/dashboard/settings': 'settings',
@@ -31,16 +33,16 @@ const pathToView: Record<string, DashboardView> = {
   '/dashboard/public-docs': 'public-docs',
   '/dashboard/features': 'features',
   '/dashboard/chat': 'chat',
-  '/dashboard/train-ai': 'train-ai',
+  '/dashboard/train-ai': 'knowledge',
+  '/dashboard/knowledge': 'knowledge',
   '/dashboard/welcome': 'welcome',
 };
 
-// Map view names to URL paths
 const viewToPath: Record<DashboardView, string> = {
   'notebook': '/dashboard',
   'overview': '/dashboard/overview',
   'team': '/dashboard/team',
-  'assets': '/dashboard/assets',
+  'assets': '/dashboard/overview',
   'billing': '/dashboard/billing',
   'analytics': '/dashboard/analytics',
   'settings': '/dashboard/settings',
@@ -48,9 +50,47 @@ const viewToPath: Record<DashboardView, string> = {
   'public-docs': '/dashboard/public-docs',
   'features': '/dashboard/features',
   'chat': '/dashboard/chat',
-  'train-ai': '/dashboard/train-ai',
+  'train-ai': '/dashboard/knowledge/create',
+  'knowledge': '/dashboard/knowledge',
   'welcome': '/dashboard/welcome',
 };
+
+export function viewFromPath(pathname: string): DashboardView {
+  if (pathname.startsWith('/dashboard/knowledge') || pathname.startsWith('/dashboard/train-ai')) {
+    return 'knowledge';
+  }
+  if (pathname.startsWith('/dashboard/assets')) {
+    return 'overview';
+  }
+  return pathToView[pathname] || 'notebook';
+}
+
+export function knowledgeTabFromPath(pathname: string): KnowledgeTab {
+  if (pathname.includes('/create') || pathname.startsWith('/dashboard/train-ai')) return 'create';
+  if (pathname.includes('/library')) return 'library';
+  if (pathname.includes('/health')) return 'health';
+  if (pathname.includes('/share') || pathname.includes('/client-url')) return 'share';
+  return 'sources';
+}
+
+export function knowledgeTabToPath(tab: KnowledgeTab): string {
+  switch (tab) {
+    case 'sources':
+      return '/dashboard/knowledge';
+    case 'library':
+      return '/dashboard/knowledge/library';
+    case 'health':
+      return '/dashboard/knowledge/health';
+    case 'share':
+      return '/dashboard/knowledge/share';
+    case 'create':
+      return '/dashboard/knowledge/create';
+    default: {
+      const _exhaustive: never = tab;
+      return _exhaustive;
+    }
+  }
+}
 
 interface DashboardViewContextValue {
   currentView: DashboardView;
@@ -65,34 +105,32 @@ export function DashboardViewProvider({ children }: { children: React.ReactNode 
   const pathname = usePathname();
   const router = useRouter();
   const [currentView, setCurrentView] = useState<DashboardView>(() => {
-    return pathToView[pathname] || 'notebook';
+    return viewFromPath(pathname);
   });
   const [isTransitioning, setIsTransitioning] = useState(false);
 
-  // Persist last-visited view to localStorage
   useEffect(() => {
     if (currentView && typeof window !== 'undefined') {
       try { localStorage.setItem('klever_last_view', currentView); } catch {}
     }
   }, [currentView]);
 
-  // Sync view with URL when navigating via browser back/forward
   useEffect(() => {
-    const view = pathToView[pathname];
-    if (view && view !== currentView) {
+    const view = viewFromPath(pathname);
+    if (view !== currentView) {
       setCurrentView(view);
     }
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const navigateTo = useCallback((view: DashboardView) => {
-    if (view === currentView) return;
-    
+    if (view === currentView && view !== 'knowledge') return;
+
     setIsTransitioning(true);
     setCurrentView(view);
-    
+
     const newPath = viewToPath[view];
     router.push(newPath);
-    
+
     setTimeout(() => {
       setIsTransitioning(false);
     }, 50);
@@ -124,10 +162,9 @@ export function useDashboardView() {
   return context;
 }
 
-// Helper hook for sidebar navigation
 export function useDashboardNavigation() {
   const { navigateTo, currentView } = useDashboardView();
-  
+
   const isActive = useCallback((view: DashboardView) => {
     return currentView === view;
   }, [currentView]);
