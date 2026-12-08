@@ -11,7 +11,11 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { teamId, clientId, clientSecret, redirectUri } = body;
+    const envClientId = process.env.MICROSOFT_CLIENT_ID || process.env.AZURE_AD_CLIENT_ID;
+    const envClientSecret = process.env.MICROSOFT_CLIENT_SECRET || process.env.AZURE_AD_CLIENT_SECRET;
+    const { teamId, redirectUri } = body;
+    const clientId = body.clientId || envClientId;
+    const clientSecret = body.clientSecret || envClientSecret;
 
     if (!teamId || !clientId || !clientSecret || !redirectUri) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });

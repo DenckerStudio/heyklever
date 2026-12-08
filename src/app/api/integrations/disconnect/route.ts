@@ -36,6 +36,20 @@ export async function POST(req: NextRequest) {
             .in('provider', providersToDelete);
         if (delErr) return NextResponse.json({ error: delErr.message }, { status: 400 });
 
+        const connectorProviders = providersToDelete.filter((p) => p === 'google_drive' || p === 'microsoft');
+        if (connectorProviders.length > 0) {
+            await supabase
+                .from('data_connectors')
+                .update({
+                    status: 'disconnected',
+                    last_error: null,
+                    integration_account_id: null,
+                    updated_at: new Date().toISOString(),
+                })
+                .eq('team_id', teamId)
+                .in('provider', connectorProviders);
+        }
+
         return NextResponse.json({ ok: true });
     } catch (err: any) {
         return NextResponse.json({ error: err.message || 'Server error' }, { status: 500 });
