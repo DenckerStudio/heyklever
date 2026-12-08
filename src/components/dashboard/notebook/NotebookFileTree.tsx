@@ -22,11 +22,12 @@ interface NotebookFileTreeProps {
 interface SupabaseStorageFile {
   id?: string;
   name: string;
+  type?: "file" | "folder";
   metadata?: {
     mimetype?: string;
     size?: number;
     path?: string;
-  };
+  } | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -125,7 +126,7 @@ function FileTreeRoot({
       const storageItems: DriveItem[] = (data.files || []).map((file: SupabaseStorageFile) => ({
         id: file.id || file.name,
         name: file.name,
-        type: file.metadata ? 'file' : 'folder',
+        type: file.type ?? (file.metadata ? 'file' : 'folder'),
         size: file.metadata?.size ? String(file.metadata.size) : undefined,
         modifiedAt: file.updated_at ? new Date(file.updated_at).toLocaleDateString() : undefined,
         provider: 'supabase_storage',
@@ -135,10 +136,9 @@ function FileTreeRoot({
         mimeType: file.metadata?.mimetype
       }));
       
-      // Filter out system folders/files
       const filteredItems = storageItems.filter(i => {
         const name = i.name.toLowerCase();
-        return name !== "private" && name !== "public" && name !== ".keep" && name !== scope;
+        return name !== ".keep" && !name.startsWith(".");
       });
 
       setItems(filteredItems);
@@ -241,10 +241,10 @@ function TreeItem({
         const storageItems: DriveItem[] = (data.files || []).map((file: SupabaseStorageFile) => ({
           id: file.id || file.name,
           name: file.name,
-          type: file.metadata ? 'file' : 'folder',
+          type: file.type ?? (file.metadata ? 'file' : 'folder'),
           size: file.metadata?.size ? String(file.metadata.size) : undefined,
           provider: 'supabase_storage',
-          path: file.name, // This comes as relative name from API often, need to check
+          path: file.name,
           updated_at: file.updated_at,
           mimeType: file.metadata?.mimetype
         }));

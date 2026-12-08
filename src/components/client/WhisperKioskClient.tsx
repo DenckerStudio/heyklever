@@ -41,6 +41,10 @@ const SILENCE_DURATION = 1500;
 const LIVE_SEARCH_DELAY = 700;
 const DEFAULT_WHISPER_URL = "wss://whisper.heyklever.app";
 
+function whisperLanguage(language: ClientLanguage): "no" | "en" {
+  return language === "en" ? "en" : "no";
+}
+
 function TypewriterText({ text }: { text: string }) {
   const [displayedText, setDisplayedText] = useState('');
 
@@ -215,9 +219,8 @@ export function WhisperKioskClient({
           ws.send(
             JSON.stringify({
               uid: clientCode,
-              language,
+              language: whisperLanguage(language),
               task: 'transcribe',
-              model: 'tiny',
               audio_format: 'float32',
               use_vad: false,
             })

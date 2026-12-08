@@ -21,9 +21,10 @@ export type TeamStorageContext = {
 export type ListedStorageFile = {
   name: string;
   id: string;
+  type: "file" | "folder";
   updated_at: string;
   created_at: string;
-  metadata: { size: number; mimetype: string | null };
+  metadata: { size: number; mimetype: string | null } | null;
 };
 
 function getStorageAdmin(): SupabaseClient {
@@ -155,13 +156,20 @@ export async function createSupabaseStorageFolder(
 }
 
 function mapListItem(
-  item: { name: string; id: string | null; updated_at?: string; created_at?: string; metadata?: Record<string, unknown> },
+  item: {
+    name: string;
+    id: string | null;
+    updated_at?: string | null;
+    created_at?: string | null;
+    metadata?: { size?: number; mimetype?: string | null } | null;
+  },
   name: string
 ): ListedStorageFile {
   const meta = item.metadata as { size?: number; mimetype?: string } | undefined;
   return {
     name,
     id: item.id || name,
+    type: "file",
     updated_at: item.updated_at || new Date().toISOString(),
     created_at: item.created_at || new Date().toISOString(),
     metadata: {
@@ -193,9 +201,10 @@ export async function listImmediateChildren(
       result.push({
         name: item.name,
         id: `folder-${item.name}`,
+        type: "folder",
         updated_at: item.updated_at || new Date().toISOString(),
         created_at: item.created_at || new Date().toISOString(),
-        metadata: { size: 0, mimetype: null },
+        metadata: null,
       });
     } else {
       result.push(mapListItem(item, item.name));
