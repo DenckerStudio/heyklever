@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from '@/lib/supabase/keys';
 
 // Manual sync endpoint for n8n to trigger folder re-indexing
 export async function POST(request: NextRequest) {
@@ -14,12 +15,12 @@ export async function POST(request: NextRequest) {
 
     // Use service role client to bypass RLS (n8n calls without auth)
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
+    const serviceKey = getSupabaseSecretKey();
     if (!supabaseUrl || !serviceKey) {
       return NextResponse.json({ error: 'Supabase env not configured' }, { status: 500 });
     }
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
 
     // Get team folder information by storage path
     const { data: teamFolder, error: folderError } = await supabase
