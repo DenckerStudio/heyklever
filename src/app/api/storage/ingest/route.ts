@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from "next/headers";
+import { deleteIndexedFile } from "@/lib/connectors/replace-index";
 
 /**
  * Storage Ingest API
@@ -42,6 +43,10 @@ export async function POST(req: NextRequest) {
       content,
       visibilityScope = 'internal',
       allowedClientCodes = [],
+      contentHash,
+      externalFileId,
+      sourceConnectorId,
+      replaceMode,
     } = body;
 
     const isNextcloud = source === 'nextcloud';
@@ -58,6 +63,14 @@ export async function POST(req: NextRequest) {
     }
 
     const fileId = isNextcloud ? nextcloudFilePath : objectPath;
+
+    if (replaceMode && fileId) {
+      try {
+        await deleteIndexedFile(teamId, fileId);
+      } catch (replaceError) {
+        console.warn("replaceMode delete failed:", replaceError);
+      }
+    }
 
     console.log('Ingest API - triggering n8n webhook:', {
       source: isNextcloud ? 'nextcloud' : 'storage',
@@ -88,6 +101,10 @@ export async function POST(req: NextRequest) {
             visibilityScope: visibilityScope || 'internal',
             allowedClientCodes: allowedClientCodes || [],
             content: content || '',
+            contentHash: contentHash ?? null,
+            externalFileId: externalFileId ?? null,
+            sourceConnectorId: sourceConnectorId ?? null,
+            replaceMode: Boolean(replaceMode),
             timestamp: new Date().toISOString(),
           };
 

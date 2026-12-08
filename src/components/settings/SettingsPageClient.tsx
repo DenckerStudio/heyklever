@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import TeamLogoDialog from "@/components/settings/TeamLogoDialog";
-import { ClientUrlManager } from "@/components/settings/ClientUrlManager";
 import { DeleteTeamDangerZone } from "@/components/settings/DeleteTeamDangerZone";
 import Image from "next/image";
+import Link from "next/link";
 import {
   Settings,
   Building2,
@@ -646,10 +646,18 @@ function GeneralSettings({
 
 // ─── Client URLs Tab ─────────────────────────────────────────────────────────
 
-function ClientUrlsSettings({ teamId }: { teamId: string }) {
+function ClientUrlsSettings({ teamId: _teamId }: { teamId: string }) {
   return (
     <SettingsCard>
-      <ClientUrlManager teamId={teamId} />
+      <div className="space-y-3">
+        <h3 className="font-medium">Client URLs</h3>
+        <p className="text-sm text-muted-foreground">
+          Client URLs live under Knowledge → Share. Each URL answers from the sources you attach — no file-by-file upload.
+        </p>
+        <Button asChild>
+          <Link href="/dashboard/knowledge/share">Open Share</Link>
+        </Button>
+      </div>
     </SettingsCard>
   );
 }

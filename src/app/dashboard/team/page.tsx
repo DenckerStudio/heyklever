@@ -38,7 +38,7 @@ import {
   Trash2,
   Cloud,
 } from "lucide-react";
-import { IntegrationsPanel } from "@/components/settings/IntegrationsPanel";
+import Link from "next/link";
 import Image from "next/image";
 
 type Member = {
@@ -1261,15 +1261,15 @@ function IntegrationsTab({ canAdmin }: { canAdmin: boolean }) {
             <Cloud className="w-5 h-5 text-blue-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-foreground">Integrations</h3>
+            <h3 className="text-lg font-semibold text-foreground">Data sources</h3>
             <p className="text-sm text-muted-foreground">
-              Connect external services to sync files and data
+              Connect Google Drive or Microsoft 365 from Knowledge. Folders stay in sync automatically.
             </p>
           </div>
         </div>
-        <div className="-mx-1">
-          <IntegrationsPanel />
-        </div>
+        <Button asChild>
+          <Link href="/dashboard/knowledge">Open Sources</Link>
+        </Button>
       </GlassCard>
     </div>
   );

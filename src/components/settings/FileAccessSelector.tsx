@@ -85,12 +85,28 @@ export function FileAccessSelector({
   const fetchFiles = async (path: string) => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/teams/files?path=${encodeURIComponent(path)}&metadata=true`);
-      if (response.ok) {
-        const data = await response.json();
-        setFiles(data.files || []);
-        setFolders(data.folders || []);
-      }
+      const [storageRes, libraryRes] = await Promise.all([
+        fetch(`/api/teams/files?path=${encodeURIComponent(path)}&metadata=true`),
+        fetch("/api/connectors/files"),
+      ]);
+      const storage = storageRes.ok ? await storageRes.json() : { files: [], folders: [] };
+      const library = libraryRes.ok ? await libraryRes.json() : { files: [] };
+      const libraryFiles: TeamFile[] = (library.files ?? []).map(
+        (file: {
+          id: string;
+          canonical_file_id?: string;
+          file_name: string;
+          data_connector_bindings?: { path_label?: string };
+        }) => ({
+          id: file.canonical_file_id || file.id,
+          name: file.file_name,
+          path: file.data_connector_bindings?.path_label || "Library",
+        })
+      );
+      const seen = new Set(libraryFiles.map((file) => file.id));
+      const storageFiles: TeamFile[] = (storage.files || []).filter((file: TeamFile) => !seen.has(file.id));
+      setFiles([...libraryFiles, ...storageFiles]);
+      setFolders(storage.folders || []);
     } catch (error) {
       console.error("Error fetching files:", error);
     } finally {
@@ -306,7 +322,7 @@ export function FileAccessSelector({
             Select Files
           </DialogTitle>
           <DialogDescription>
-            Choose which files this client URL can access. Selected files will be available in the chat.
+            Choose library files this Client URL can answer from. Synced sources appear first.
           </DialogDescription>
         </DialogHeader>
 

@@ -2,7 +2,7 @@ import { getServerUser } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
 /**
- * Overview (IT dashboard) view: Asset Overview, Signage Status, Document Pulse, AI Chat.
+ * Overview: source status, knowledge health, document pulse, AI chat.
  * Content is rendered by DashboardViewRenderer when currentView === 'overview'.
  */
 export default async function DashboardOverviewPage() {

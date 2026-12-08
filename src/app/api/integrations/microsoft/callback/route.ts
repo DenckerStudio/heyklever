@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ensureDataConnector } from "@/lib/connectors/ensure";
 
 export async function GET(req: NextRequest) {
   try {
@@ -118,8 +119,15 @@ export async function GET(req: NextRequest) {
       })
       .eq("id", account.id);
 
-    // Redirect to success page
-    return NextResponse.redirect(new URL("/dashboard/settings?tab=integrations&success=microsoft", req.url));
+    await ensureDataConnector(supabase, {
+      teamId,
+      provider: "microsoft",
+      integrationAccountId: account.id,
+      accountEmail: email,
+      status: "connected",
+    });
+
+    return NextResponse.redirect(new URL("/dashboard/knowledge?connected=microsoft", req.url));
 
   } catch (error) {
     console.error("Callback error:", error);

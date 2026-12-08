@@ -21,7 +21,7 @@ import {
   RecentActivityCard,
   type KnowledgeStats,
 } from "@/components/ui/knowledge-stats";
-import { DataIngestionPanel } from "@/components/ui/data-ingestion-panel";
+import Link from "next/link";
 import {
   KnowledgeSitemap,
   type DocumentInfo,
@@ -342,11 +342,6 @@ export function KnowledgeBaseView({
     console.log("Document clicked:", doc);
   }, []);
 
-  const handleIngestionSuccess = useCallback(() => {
-    // Refresh data after successful ingestion
-    fetchData();
-  }, [fetchData]);
-
   return (
     <div className="w-full h-full flex flex-col">
       {/* Header with time period selector and refresh */}
@@ -530,18 +525,26 @@ export function KnowledgeBaseView({
 
           <TabsContent value="content" className="m-0 h-full p-6 pt-0">
             <div className="space-y-6">
-              {/* Add Knowledge – moved from Management */}
               <div className="rounded-xl border border-border/30 bg-muted/10 p-5">
                 <div className="flex items-center gap-3 pb-4">
                   <div className="p-2.5 rounded-xl bg-emerald-500/10">
                     <Plus className="h-5 w-5 text-emerald-500" />
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold">Add Knowledge</h3>
-                    <p className="text-xs text-muted-foreground">Upload files, websites, or sitemaps</p>
+                    <h3 className="text-base font-semibold">Add knowledge</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Connect a drive or upload files from the Knowledge library — sources stay in sync automatically.
+                    </p>
                   </div>
                 </div>
-                <DataIngestionPanel teamId={teamId} onSuccess={handleIngestionSuccess} className="flex-1" />
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm">
+                    <Link href="/dashboard/knowledge">Connect a source</Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/dashboard/knowledge/library">Upload a file</Link>
+                  </Button>
+                </div>
               </div>
 
               {/* Knowledge Sitemap */}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { KnowledgeBaseView } from "@/components/dashboard/analytics/KnowledgeBaseView";
 import { ConfidenceAnalyticsView } from "@/components/dashboard/analytics/ConfidenceAnalyticsView";
 import { ResponseQualityAnalyticsView } from "@/components/dashboard/analytics/ResponseQualityAnalyticsView";
-import { ContentRecommendationsView } from "@/components/dashboard/analytics/ContentRecommendationsView";
+import { HealthView } from "@/components/knowledge/HealthView";
 import {
   Loader2,
   Database,
@@ -22,7 +22,7 @@ type TabId = "knowledge" | "quality" | "recommendations";
 const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; description: string }[] = [
   { id: "knowledge", label: "Knowledge Base", icon: Database, description: "Topics, documents & insights" },
   { id: "quality", label: "Quality", icon: BarChart3, description: "Confidence & response metrics" },
-  { id: "recommendations", label: "Recommendations", icon: Lightbulb, description: "AI-powered suggestions" },
+  { id: "recommendations", label: "Health", icon: Lightbulb, description: "Knowledge gaps" },
 ];
 
 export function AnalyticsView() {
@@ -155,7 +155,7 @@ export function AnalyticsView() {
             className="h-full overflow-y-auto"
           >
             <div className="py-4">
-              <ContentRecommendationsView teamId={teamId} />
+              <HealthView teamId={teamId} />
             </div>
           </motion.div>
         )}

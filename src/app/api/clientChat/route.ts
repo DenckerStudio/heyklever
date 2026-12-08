@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +54,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Team not found" }, { status: 404 });
     }
 
+    const resolvedAccess = await resolveChatKnowledgeAccess({
+      teamId,
+      clientCode: clientCode || null,
+      fileAccessMode,
+      allowedFileIds,
+    });
+
     // Determine context (public/private) - default to public for client chat
     const contextType = context || 'public';
     
@@ -87,9 +96,10 @@ export async function POST(req: NextRequest) {
           visibilityScope: 'client',
           clientCode: clientCode || null, // Used for filtering restricted documents
           // Additional settings for language and file access
-          language: language || 'no', // Default to Norwegian
-          fileAccessMode: fileAccessMode || 'all_public',
-          allowedFileIds: fileAccessMode === 'selected_files' ? (allowedFileIds || []) : null,
+          language: language || 'no',
+          fileAccessMode: resolvedAccess.fileAccessMode,
+          allowedFileIds: resolvedAccess.allowedFileIds,
+          allowedBindingIds: resolvedAccess.allowedBindingIds,
         }),
       });
 
@@ -197,4 +207,45 @@ export async function POST(req: NextRequest) {
     console.error("Error processing chat request:", error);
     return NextResponse.json({ error: "Failed to process request" }, { status: 500 });
   }
+}
+
+async function resolveChatKnowledgeAccess(input: {
+  teamId: string;
+  clientCode: string | null;
+  fileAccessMode?: string;
+  allowedFileIds?: string[];
+}): Promise<{
+  fileAccessMode: string;
+  allowedFileIds: string[] | null;
+  allowedBindingIds: string[] | null;
+}> {
+  if (!input.clientCode) {
+    const mode = input.fileAccessMode || "all_public";
+    return {
+      fileAccessMode: mode,
+      allowedFileIds: mode === "selected_files" ? input.allowedFileIds || [] : null,
+      allowedBindingIds: null,
+    };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: clientUrl } = await admin
+    .from("client_urls")
+    .select("settings")
+    .eq("team_id", input.teamId)
+    .eq("display_code", input.clientCode)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  const settings = (clientUrl?.settings ?? {}) as {
+    fileAccessMode?: "all_public" | "selected_files" | "selected_sources";
+    allowedFileIds?: string[];
+    allowedBindingIds?: string[];
+  };
+  const allowedFileIds = await resolveClientFileFilter(admin, input.teamId, settings);
+  return {
+    fileAccessMode: settings.fileAccessMode || "all_public",
+    allowedFileIds,
+    allowedBindingIds: settings.allowedBindingIds ?? null,
+  };
 }
