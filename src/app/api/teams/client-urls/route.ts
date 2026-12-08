@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 
 // Type definitions for Client URL settings
 type Language = "no" | "en" | "sv" | "da";
-type FileAccessMode = "all_public" | "selected_files";
+type FileAccessMode = "all_public" | "selected_files" | "selected_sources";
 type InterfaceMode = "chat" | "whisper_kiosk";
 
 interface ClientUrlSettings {
@@ -21,13 +21,14 @@ interface ClientUrlSettings {
   // File access
   fileAccessMode?: FileAccessMode;
   allowedFileIds?: string[];
+  allowedBindingIds?: string[];
   // Public interface type
   interfaceMode?: InterfaceMode;
 }
 
 // Validation constants
 const VALID_LANGUAGES: Language[] = ["no", "en", "sv", "da"];
-const VALID_FILE_ACCESS_MODES: FileAccessMode[] = ["all_public", "selected_files"];
+const VALID_FILE_ACCESS_MODES: FileAccessMode[] = ["all_public", "selected_files", "selected_sources"];
 const VALID_INTERFACE_MODES: InterfaceMode[] = ["chat", "whisper_kiosk"];
 const MAX_DISPLAY_NAME_LENGTH = 50;
 const MAX_WELCOME_MESSAGE_LENGTH = 200;
@@ -137,6 +138,16 @@ function validateSettings(settings: Partial<ClientUrlSettings>): {
       return { valid: false, sanitized: {}, error: "allowedFileIds must contain only strings" };
     }
     sanitized.allowedFileIds = settings.allowedFileIds;
+  }
+
+  if (settings.allowedBindingIds !== undefined) {
+    if (!Array.isArray(settings.allowedBindingIds)) {
+      return { valid: false, sanitized: {}, error: "allowedBindingIds must be an array" };
+    }
+    if (!settings.allowedBindingIds.every((id) => typeof id === "string")) {
+      return { valid: false, sanitized: {}, error: "allowedBindingIds must contain only strings" };
+    }
+    sanitized.allowedBindingIds = settings.allowedBindingIds;
   }
 
   return { valid: true, sanitized };

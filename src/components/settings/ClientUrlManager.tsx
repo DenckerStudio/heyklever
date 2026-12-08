@@ -17,13 +17,9 @@ import {
   Link2,
   Globe,
   Sparkles,
-  Eye,
   FileText,
   ChevronRight,
   Languages,
-  MessageSquare,
-  Search,
-  BookOpen,
   Settings2,
   Type,
   FolderOpen,
@@ -38,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { FileAccessSelector } from "./FileAccessSelector";
+import { SourceAccessPicker } from "@/components/knowledge/SourceAccessPicker";
 
 // Language options
 const LANGUAGE_OPTIONS = [
@@ -48,7 +45,7 @@ const LANGUAGE_OPTIONS = [
 ] as const;
 
 type Language = typeof LANGUAGE_OPTIONS[number]["value"];
-type FileAccessMode = "all_public" | "selected_files";
+type FileAccessMode = "all_public" | "selected_files" | "selected_sources";
 
 export interface ClientUrlSettings {
   // Existing
@@ -64,6 +61,7 @@ export interface ClientUrlSettings {
   // File access
   fileAccessMode?: FileAccessMode;
   allowedFileIds?: string[];
+  allowedBindingIds?: string[];
   interfaceMode?: "chat" | "whisper_kiosk";
 }
 
@@ -234,9 +232,9 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
             <Link2 className="w-5 h-5 text-indigo-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-foreground">Client URLs</h3>
+            <h3 className="text-lg font-semibold text-foreground">Share</h3>
             <p className="text-sm text-muted-foreground">
-              Create public AI chat interfaces for your clients
+              Public Client URLs that answer from your knowledge base — pick sources, then copy the link.
             </p>
           </div>
         </div>
@@ -342,9 +340,9 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
                   <Plus className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <h4 className="text-base font-semibold text-foreground">Create New Client URL</h4>
+                  <h4 className="text-base font-semibold text-foreground">Create Client URL</h4>
                   <p className="text-sm text-muted-foreground">
-                    Set up a public AI chat interface for your clients
+                    Name it, then attach knowledge sources in settings.
                   </p>
                 </div>
               </div>
@@ -473,18 +471,10 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
             </div>
 
             {/* Text */}
-            <h4 className="text-xl font-semibold text-foreground mb-2">No Client URLs Yet</h4>
+            <h4 className="text-xl font-semibold text-foreground mb-2">No Client URLs yet</h4>
             <p className="text-sm text-muted-foreground max-w-sm mb-8">
-              Create your first client interface to start sharing AI-powered chat experiences with
-              your clients and customers.
+              Create a public chat or Whisper kiosk that answers from the sources you already connected.
             </p>
-
-            {/* Features */}
-            <div className="flex flex-wrap items-center justify-center gap-4 mb-8">
-              <FeatureChip icon={Globe} label="Public access" />
-              <FeatureChip icon={Sparkles} label="AI-powered" />
-              <FeatureChip icon={FileText} label="Document support" />
-            </div>
 
             {/* CTA */}
             <Button
@@ -564,20 +554,20 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
   );
 }
 
-// Feature Chip Component
-function FeatureChip({
-  icon: Icon,
-  label,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-}) {
-  return (
-    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/30 border border-border/30">
-      <Icon className="w-3.5 h-3.5 text-muted-foreground" />
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </div>
-  );
+function knowledgeAccessLabel(settings: ClientUrlSettings): string {
+  const mode = settings.fileAccessMode || "all_public";
+  switch (mode) {
+    case "selected_sources":
+      return `${settings.allowedBindingIds?.length ?? 0} synced folder${(settings.allowedBindingIds?.length ?? 0) === 1 ? "" : "s"} attached`;
+    case "selected_files":
+      return `${settings.allowedFileIds?.length ?? 0} library file${(settings.allowedFileIds?.length ?? 0) === 1 ? "" : "s"} attached`;
+    case "all_public":
+      return "Answers from all public knowledge";
+    default: {
+      const _exhaustive: never = mode;
+      return _exhaustive;
+    }
+  }
 }
 
 // Toggle Switch Component
@@ -679,6 +669,43 @@ function SettingRow({
       </div>
       <div className="shrink-0">{children}</div>
     </div>
+  );
+}
+
+function AccessModeOption({
+  name,
+  checked,
+  onSelect,
+  title,
+  description,
+}: {
+  name: string;
+  checked: boolean;
+  onSelect: () => void;
+  title: string;
+  description: string;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+        checked ? "bg-primary/5 border-primary/30" : "border-border/30 hover:border-border/50"
+      )}
+    >
+      <input type="radio" name={name} checked={checked} onChange={onSelect} className="sr-only" />
+      <div
+        className={cn(
+          "w-4 h-4 rounded-full border-2 flex items-center justify-center pointer-events-none",
+          checked ? "border-primary" : "border-muted-foreground/50"
+        )}
+      >
+        {checked && <div className="w-2 h-2 rounded-full bg-primary" />}
+      </div>
+      <div className="flex-1">
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="text-xs text-muted-foreground">{description}</p>
+      </div>
+    </label>
   );
 }
 
@@ -843,6 +870,9 @@ function ClientUrlCard({
             <code className="text-sm text-foreground break-all font-mono">{url.full_url}</code>
           </div>
         </div>
+        <p className="text-xs text-muted-foreground mt-2">
+          {knowledgeAccessLabel(settings)}
+        </p>
 
         {/* Settings Toggle */}
         <button
@@ -1001,8 +1031,7 @@ function ClientUrlCard({
                   </div>
                 </SettingsSection>
 
-                {/* Document Access Section */}
-                <SettingsSection title="Document Access" icon={FolderOpen}>
+                <SettingsSection title="Knowledge access" icon={FolderOpen} defaultOpen>
                   <div className="space-y-4">
                     {/* PDF Viewer Toggle */}
                     {teamPdfViewerEnabled && (
@@ -1018,82 +1047,52 @@ function ClientUrlCard({
                       </SettingRow>
                     )}
 
-                    {/* File Access Mode */}
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground">File Access</label>
+                      <label className="text-sm font-medium text-foreground">Knowledge access</label>
+                      <p className="text-xs text-muted-foreground">
+                        Same model as Sources: attach folders once, then this URL stays in sync.
+                      </p>
                       <div className="space-y-2">
-                        <label
-                          className={cn(
-                            "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                            (settings.fileAccessMode || "all_public") === "all_public"
-                              ? "bg-primary/5 border-primary/30"
-                              : "border-border/30 hover:border-border/50"
-                          )}
-                        >
-                          <input
-                            type="radio"
-                            name={`fileAccess-${url.id}`}
-                            checked={(settings.fileAccessMode || "all_public") === "all_public"}
-                            onChange={() => handleSelectChange("fileAccessMode", "all_public")}
-                            className="sr-only"
-                          />
-                          <div
-                            className={cn(
-                              "w-4 h-4 rounded-full border-2 flex items-center justify-center",
-                              (settings.fileAccessMode || "all_public") === "all_public"
-                                ? "border-primary"
-                                : "border-muted-foreground/50"
-                            )}
-                          >
-                            {(settings.fileAccessMode || "all_public") === "all_public" && (
-                              <div className="w-2 h-2 rounded-full bg-primary" />
-                            )}
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-foreground">All Public Files</p>
-                            <p className="text-xs text-muted-foreground">
-                              Access all files marked as public or restricted for this client
-                            </p>
-                          </div>
-                        </label>
-
-                        <label
-                          className={cn(
-                            "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                            settings.fileAccessMode === "selected_files"
-                              ? "bg-primary/5 border-primary/30"
-                              : "border-border/30 hover:border-border/50"
-                          )}
-                        >
-                          <input
-                            type="radio"
-                            name={`fileAccess-${url.id}`}
-                            checked={settings.fileAccessMode === "selected_files"}
-                            onChange={() => handleSelectChange("fileAccessMode", "selected_files")}
-                            className="sr-only"
-                          />
-                          <div
-                            className={cn(
-                              "w-4 h-4 rounded-full border-2 flex items-center justify-center",
-                              settings.fileAccessMode === "selected_files"
-                                ? "border-primary"
-                                : "border-muted-foreground/50"
-                            )}
-                          >
-                            {settings.fileAccessMode === "selected_files" && (
-                              <div className="w-2 h-2 rounded-full bg-primary" />
-                            )}
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-foreground">Selected Files Only</p>
-                            <p className="text-xs text-muted-foreground">
-                              Only access specific files you select
-                            </p>
-                          </div>
-                        </label>
+                        <AccessModeOption
+                          name={`fileAccess-${url.id}`}
+                          checked={(settings.fileAccessMode || "all_public") === "all_public"}
+                          onSelect={() => void handleSelectChange("fileAccessMode", "all_public")}
+                          title="All public knowledge"
+                          description="Public and restricted library files for this client"
+                        />
+                        <AccessModeOption
+                          name={`fileAccess-${url.id}`}
+                          checked={settings.fileAccessMode === "selected_sources"}
+                          onSelect={() => void handleSelectChange("fileAccessMode", "selected_sources")}
+                          title="Selected sources"
+                          description="Only the synced folders you pick"
+                        />
+                        <AccessModeOption
+                          name={`fileAccess-${url.id}`}
+                          checked={settings.fileAccessMode === "selected_files"}
+                          onSelect={() => void handleSelectChange("fileAccessMode", "selected_files")}
+                          title="Selected files"
+                          description="A specific subset of the library"
+                        />
                       </div>
 
-                      {/* File Selector */}
+                      {settings.fileAccessMode === "selected_sources" && (
+                        <div className="mt-3 space-y-2">
+                          <p className="text-xs text-muted-foreground">
+                            {(settings.allowedBindingIds?.length ?? 0) === 0
+                              ? "No folders attached yet."
+                              : `${settings.allowedBindingIds?.length} folder${settings.allowedBindingIds?.length === 1 ? "" : "s"} attached.`}
+                          </p>
+                          <SourceAccessPicker
+                            selectedIds={settings.allowedBindingIds || []}
+                            onChange={(ids) => {
+                              setSettings((prev) => ({ ...prev, allowedBindingIds: ids }));
+                              void saveSettings({ allowedBindingIds: ids });
+                            }}
+                          />
+                        </div>
+                      )}
+
                       {settings.fileAccessMode === "selected_files" && (
                         <>
                           <div className="mt-3 p-4 rounded-lg bg-muted/20 border border-dashed border-border/30">
@@ -1111,7 +1110,7 @@ function ClientUrlCard({
                                 onClick={() => setFileSelectOpen(true)}
                               >
                                 <FileText className="w-4 h-4" />
-                                Select Files
+                                Select from library
                               </Button>
                             </div>
                           </div>

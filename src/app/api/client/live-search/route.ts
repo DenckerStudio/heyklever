@@ -1,12 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { searchTeamVectors } from "@/lib/rag/live-vector-search";
+import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
 
 export const dynamic = "force-dynamic";
 
 interface ClientUrlSettings {
-  fileAccessMode?: "all_public" | "selected_files";
+  fileAccessMode?: "all_public" | "selected_files" | "selected_sources";
   allowedFileIds?: string[];
+  allowedBindingIds?: string[];
 }
 
 export async function POST(req: NextRequest) {
@@ -47,8 +49,7 @@ export async function POST(req: NextRequest) {
     }
 
     const settings = (clientUrl.settings ?? {}) as ClientUrlSettings;
-    const allowedFileIds =
-      settings.fileAccessMode === "selected_files" ? settings.allowedFileIds ?? [] : null;
+    const allowedFileIds = await resolveClientFileFilter(admin, teamId, settings);
 
     const results = await searchTeamVectors({
       teamId,
