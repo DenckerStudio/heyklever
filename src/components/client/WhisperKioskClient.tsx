@@ -39,6 +39,7 @@ export interface WhisperKioskClientProps {
 const ENERGY_THRESHOLD = 0.01;
 const SILENCE_DURATION = 1500;
 const LIVE_SEARCH_DELAY = 700;
+const WHISPER_READY_TIMEOUT_MS = 90_000;
 const DEFAULT_WHISPER_URL = "wss://whisper.heyklever.app";
 
 function whisperLanguage(language: ClientLanguage): "no" | "en" {
@@ -214,6 +215,13 @@ export function WhisperKioskClient({
         ws.binaryType = 'arraybuffer';
         socketRef.current = ws;
         serverReadyRef.current = false;
+        let settled = false;
+        const finish = (error?: Error) => {
+          if (settled) return;
+          settled = true;
+          if (error) reject(error);
+          else resolve();
+        };
 
         ws.onopen = () => {
           ws.send(
@@ -234,7 +242,7 @@ export function WhisperKioskClient({
             if (data.message === 'SERVER_READY') {
               serverReadyRef.current = true;
               setIsReady(true);
-              resolve();
+              finish();
               return;
             }
 
@@ -264,13 +272,26 @@ export function WhisperKioskClient({
         ws.onclose = () => {
           serverReadyRef.current = false;
           setIsReady(false);
+          if (!settled && socketRef.current === ws) {
+            finish(
+              new Error(
+                "Whisper-serveren lukket tilkoblingen før den var klar. Prøv igjen om noen sekunder."
+              )
+            );
+          }
         };
-        ws.onerror = (err) => reject(err);
+        ws.onerror = () => {
+          finish(new Error("Kunne ikke koble til Whisper-serveren."));
+        };
         window.setTimeout(() => {
           if (!serverReadyRef.current && socketRef.current === ws) {
-            reject(new Error("Whisper ble ikke klar"));
+            finish(
+              new Error(
+                "Whisper ble ikke klar i tide (modellen kan lastes første gang). Prøv igjen."
+              )
+            );
           }
-        }, 8000);
+        }, WHISPER_READY_TIMEOUT_MS);
       } catch (error) {
         reject(error);
       }
@@ -352,8 +373,11 @@ export function WhisperKioskClient({
       setIsRecording(true);
     } catch (err) {
       console.error('Error accessing microphone:', err);
+      const detail =
+        err instanceof Error && err.message ? err.message : null;
       alert(
-        'Kan ikke aksessere mikrofon. Sjekk tillatelse og at siden kjører over HTTPS.'
+        detail ??
+          'Kan ikke aksessere mikrofon. Sjekk tillatelse og at siden kjører over HTTPS.'
       );
     }
   };
