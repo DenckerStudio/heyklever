@@ -4,6 +4,10 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, BrainCircuit } from 'lucide-react';
 import { Visualizer } from '@/components/client/kiosk/Visualizer';
+import {
+  KioskSolutionsPanel,
+  type KioskSolution,
+} from '@/components/client/kiosk/KioskSolutionsPanel';
 
 interface WhisperSegment {
   text?: string;
@@ -17,6 +21,12 @@ interface WhisperMessage {
   message?: string;
   status?: string;
   segments?: WhisperSegment[];
+}
+
+interface IntentResult {
+  shouldSearch?: boolean;
+  searchQuery?: string;
+  intent?: string;
 }
 
 function extractWhisperText(data: WhisperMessage): string {
@@ -39,10 +49,8 @@ function whisperTranscriptIsFinal(data: WhisperMessage): boolean {
   return segments[segments.length - 1]?.completed === true;
 }
 
-interface LiveHit {
-  fileName: string;
-  snippet: string;
-  score: number;
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError';
 }
 
 type ClientLanguage = 'no' | 'en' | 'sv' | 'da';
@@ -60,32 +68,27 @@ export interface WhisperKioskClientProps {
 
 const ENERGY_THRESHOLD = 0.01;
 const SILENCE_DURATION = 1500;
-const LIVE_SEARCH_DELAY = 700;
+const INTENT_DELAY = 700;
+const MIN_INTENT_CHARS = 8;
 const WHISPER_READY_TIMEOUT_MS = 90_000;
-const DEFAULT_WHISPER_URL = "wss://whisper.heyklever.app";
+const DEFAULT_WHISPER_URL = 'wss://whisper.heyklever.app';
 
-function whisperLanguage(language: ClientLanguage): "no" | "en" {
-  return language === "en" ? "en" : "no";
+function whisperLanguage(language: ClientLanguage): 'no' | 'en' {
+  return language === 'en' ? 'en' : 'no';
 }
 
 function TypewriterText({ text }: { text: string }) {
   const [displayedText, setDisplayedText] = useState('');
 
   useEffect(() => {
-    let index = 0;
     setDisplayedText('');
     if (!text) return;
 
+    let index = 0;
     const intervalId = setInterval(() => {
-      setDisplayedText((prev) => {
-        if (index < text.length) {
-          const newStr = prev + text.charAt(index);
-          index++;
-          return newStr;
-        }
-        clearInterval(intervalId);
-        return prev;
-      });
+      index += 1;
+      setDisplayedText(text.slice(0, index));
+      if (index >= text.length) clearInterval(intervalId);
     }, 15);
 
     return () => clearInterval(intervalId);
@@ -110,9 +113,12 @@ export function WhisperKioskClient({
   const [finalTranscript, setFinalTranscript] = useState<string>('');
   const [n8nResponse, setN8nResponse] = useState<string | null>(null);
   const [isProcessingRAG, setIsProcessingRAG] = useState(false);
-  const [liveHits, setLiveHits] = useState<LiveHit[]>([]);
+  const [isUnderstanding, setIsUnderstanding] = useState(false);
+  const [liveHits, setLiveHits] = useState<KioskSolution[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [liveSearched, setLiveSearched] = useState(false);
+  const [popularHits, setPopularHits] = useState<KioskSolution[]>([]);
+  const [popularLoading, setPopularLoading] = useState(true);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -120,109 +126,177 @@ export function WhisperKioskClient({
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const intentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const intentAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
-  const lastSentRef = useRef<string>('');
-  const lastSearchRef = useRef<string>('');
-  const processingRef = useRef(false);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const lastCompletedIntentRef = useRef<string>('');
+  const lastSearchQueryRef = useRef<string>('');
   const serverReadyRef = useRef(false);
+  const requestIntentRef = useRef<(text: string, immediate: boolean) => void>(() => {});
 
-  const searchLive = useCallback(
-    (text: string) => {
+  const showingFound = isSearching || liveSearched || liveHits.length > 0;
+  const panelMode = showingFound ? 'found' : 'popular';
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/client/popular-solutions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teamId, clientCode, language }),
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = (await response.json()) as { results?: KioskSolution[] };
+        setPopularHits(Array.isArray(data.results) ? data.results : []);
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err)) return;
+        console.error('popular-solutions error:', err);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPopularLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [clientCode, language, teamId]);
+
+  const runSearch = useCallback(
+    (query: string) => {
+      const trimmed = query.trim();
+      if (trimmed.length < 3 || trimmed === lastSearchQueryRef.current) return;
+      lastSearchQueryRef.current = trimmed;
+
+      searchAbortRef.current?.abort();
+      chatAbortRef.current?.abort();
+      const searchController = new AbortController();
+      const chatController = new AbortController();
+      searchAbortRef.current = searchController;
+      chatAbortRef.current = chatController;
+
+      setFinalTranscript(trimmed);
+      setIsProcessingRAG(true);
+      setN8nResponse(null);
+      setIsSearching(true);
+      setLiveSearched(false);
+
+      fetch('/api/client/live-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: trimmed, teamId, clientCode }),
+        signal: searchController.signal,
+      })
+        .then(async (response) => {
+          if (!response.ok || searchAbortRef.current !== searchController) return;
+          const data = (await response.json()) as { results?: KioskSolution[] };
+          setLiveHits(Array.isArray(data.results) ? data.results : []);
+        })
+        .catch((err: unknown) => {
+          if (isAbortError(err)) return;
+          console.error('live-search error:', err);
+        })
+        .finally(() => {
+          if (searchAbortRef.current === searchController) {
+            setIsSearching(false);
+            setLiveSearched(true);
+          }
+        });
+
+      fetch('/api/clientChat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: trimmed,
+          teamId,
+          context: 'public',
+          clientCode,
+          language,
+          fileAccessMode,
+          allowedFileIds: fileAccessMode === 'selected_files' ? allowedFileIds ?? [] : null,
+          streaming: false,
+        }),
+        signal: chatController.signal,
+      })
+        .then(async (response) => {
+          if (chatAbortRef.current !== chatController) return;
+          if (!response.ok) {
+            setN8nResponse(`Feil: Kunne ikke hente svar (${response.status}).`);
+            return;
+          }
+          const data = await response.json();
+          const answer =
+            data?.response?.answer ?? data?.output ?? data?.reply ?? 'Ingen tekstsvar mottatt.';
+          setN8nResponse(answer);
+        })
+        .catch((err: unknown) => {
+          if (isAbortError(err) || chatAbortRef.current !== chatController) return;
+          console.error('clientChat error:', err);
+          setN8nResponse('Kunne ikke kontakte assistenten. Prøv igjen.');
+        })
+        .finally(() => {
+          if (chatAbortRef.current === chatController) setIsProcessingRAG(false);
+        });
+    },
+    [allowedFileIds, clientCode, fileAccessMode, language, teamId]
+  );
+
+  const requestIntent = useCallback(
+    (text: string, immediate: boolean) => {
       const trimmed = text.trim();
-      if (trimmed.length < 8 || trimmed === lastSearchRef.current) return;
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+      if (trimmed.length < MIN_INTENT_CHARS) return;
+      if (intentTimerRef.current) {
+        clearTimeout(intentTimerRef.current);
+        intentTimerRef.current = null;
+      }
 
-      searchTimerRef.current = setTimeout(() => {
-        lastSearchRef.current = trimmed;
-        searchAbortRef.current?.abort();
+      const run = () => {
+        if (trimmed === lastCompletedIntentRef.current) return;
+        intentAbortRef.current?.abort();
         const controller = new AbortController();
-        searchAbortRef.current = controller;
-        setIsSearching(true);
-        setLiveSearched(false);
+        intentAbortRef.current = controller;
+        setIsUnderstanding(true);
 
-        fetch("/api/client/live-search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+        fetch('/api/client/kiosk-intent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            query: trimmed,
+            transcript: trimmed,
             teamId,
             clientCode,
+            language,
           }),
           signal: controller.signal,
         })
           .then(async (response) => {
-            if (!response.ok) return;
-            const data = (await response.json()) as { results?: LiveHit[] };
-            setLiveHits(Array.isArray(data.results) ? data.results : []);
+            if (!response.ok || intentAbortRef.current !== controller) return;
+            const data = (await response.json()) as IntentResult;
+            lastCompletedIntentRef.current = trimmed;
+            if (data.shouldSearch && data.searchQuery) {
+              runSearch(data.searchQuery);
+            }
           })
           .catch((err: unknown) => {
-            if (err instanceof DOMException && err.name === "AbortError") return;
-            console.error("live-search error:", err);
+            if (isAbortError(err)) return;
+            console.error('kiosk-intent error:', err);
           })
           .finally(() => {
-            if (searchAbortRef.current === controller) {
-              setIsSearching(false);
-              setLiveSearched(true);
-            }
+            if (intentAbortRef.current === controller) setIsUnderstanding(false);
           });
-      }, LIVE_SEARCH_DELAY);
-    },
-    [clientCode, teamId]
-  );
+      };
 
-  const handleFinalSentence = useCallback(
-    async (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed || processingRef.current || trimmed === lastSentRef.current) {
+      if (immediate) {
+        run();
         return;
       }
-
-      processingRef.current = true;
-      lastSentRef.current = trimmed;
-      setFinalTranscript(trimmed);
-      setTranscript('');
-      transcriptRef.current = '';
-      setIsProcessingRAG(true);
-      setN8nResponse(null);
-
-      try {
-        const response = await fetch('/api/clientChat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: trimmed,
-            teamId,
-            context: 'public',
-            clientCode,
-            language,
-            fileAccessMode,
-            allowedFileIds: fileAccessMode === 'selected_files' ? allowedFileIds ?? [] : null,
-            streaming: false,
-          }),
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          const answer =
-            data?.response?.answer ??
-            data?.output ??
-            data?.reply ??
-            'Ingen tekstsvar mottatt.';
-          setN8nResponse(answer);
-        } else {
-          setN8nResponse(`Feil: Kunne ikke hente svar (${response.status}).`);
-        }
-      } catch (err) {
-        console.error('clientChat error:', err);
-        setN8nResponse('Kunne ikke kontakte assistenten. Prøv igjen.');
-      } finally {
-        setIsProcessingRAG(false);
-        processingRef.current = false;
-      }
+      intentTimerRef.current = setTimeout(run, INTENT_DELAY);
     },
-    [allowedFileIds, clientCode, fileAccessMode, language, teamId]
+    [clientCode, language, runSearch, teamId]
   );
+
+  useEffect(() => {
+    requestIntentRef.current = requestIntent;
+  }, [requestIntent]);
 
   const initWebSocket = useCallback(() => {
     return new Promise<void>((resolve, reject) => {
@@ -282,16 +356,13 @@ export function WhisperKioskClient({
 
             setTranscript(newText);
             transcriptRef.current = newText;
-            searchLive(newText);
-            if (whisperTranscriptIsFinal(data)) {
-              handleFinalSentence(newText);
-            }
+            requestIntentRef.current(newText, whisperTranscriptIsFinal(data));
           } catch {
             const text = event.data.trim();
             if (!text) return;
             setTranscript(text);
             transcriptRef.current = text;
-            searchLive(text);
+            requestIntentRef.current(text, false);
           }
         };
 
@@ -301,20 +372,18 @@ export function WhisperKioskClient({
           if (!settled && socketRef.current === ws) {
             finish(
               new Error(
-                "Whisper-serveren lukket tilkoblingen før den var klar. Prøv igjen om noen sekunder."
+                'Whisper-serveren lukket tilkoblingen før den var klar. Prøv igjen om noen sekunder.'
               )
             );
           }
         };
         ws.onerror = () => {
-          finish(new Error("Kunne ikke koble til Whisper-serveren."));
+          finish(new Error('Kunne ikke koble til Whisper-serveren.'));
         };
         window.setTimeout(() => {
           if (!serverReadyRef.current && socketRef.current === ws) {
             finish(
-              new Error(
-                "Whisper ble ikke klar i tide (modellen kan lastes første gang). Prøv igjen."
-              )
+              new Error('Whisper ble ikke klar i tide (modellen kan lastes første gang). Prøv igjen.')
             );
           }
         }, WHISPER_READY_TIMEOUT_MS);
@@ -322,7 +391,7 @@ export function WhisperKioskClient({
         reject(error);
       }
     });
-  }, [clientCode, handleFinalSentence, language, searchLive]);
+  }, [clientCode, language]);
 
   const calculateRMS = (samples: Float32Array) => {
     let sumSquares = 0;
@@ -332,12 +401,33 @@ export function WhisperKioskClient({
     return Math.sqrt(sumSquares / (samples.length || 1));
   };
 
+  const clearSearchResults = () => {
+    searchAbortRef.current?.abort();
+    chatAbortRef.current?.abort();
+    intentAbortRef.current?.abort();
+    setN8nResponse(null);
+    setFinalTranscript('');
+    setIsProcessingRAG(false);
+    setIsUnderstanding(false);
+    setLiveHits([]);
+    setLiveSearched(false);
+    setIsSearching(false);
+    lastSearchQueryRef.current = '';
+    lastCompletedIntentRef.current = '';
+  };
+
   const startRecording = async () => {
     try {
-      lastSentRef.current = '';
-      lastSearchRef.current = '';
+      intentAbortRef.current?.abort();
+      searchAbortRef.current?.abort();
+      chatAbortRef.current?.abort();
+      lastSearchQueryRef.current = '';
+      lastCompletedIntentRef.current = '';
       setLiveHits([]);
       setLiveSearched(false);
+      setN8nResponse(null);
+      setFinalTranscript('');
+      setIsProcessingRAG(false);
       await initWebSocket();
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -380,9 +470,8 @@ export function WhisperKioskClient({
           }
         } else if (!silenceTimerRef.current && (transcriptRef.current || '').length > 0) {
           silenceTimerRef.current = setTimeout(() => {
-            if ((transcriptRef.current || '').trim().length > 0) {
-              handleFinalSentence(transcriptRef.current);
-            }
+            const pending = (transcriptRef.current || '').trim();
+            if (pending.length > 0) requestIntentRef.current(pending, true);
           }, SILENCE_DURATION);
         }
       };
@@ -397,23 +486,17 @@ export function WhisperKioskClient({
       setIsRecording(true);
     } catch (err) {
       console.error('Error accessing microphone:', err);
-      const detail =
-        err instanceof Error && err.message ? err.message : null;
+      const detail = err instanceof Error && err.message ? err.message : null;
       alert(
-        detail ??
-          'Kan ikke aksessere mikrofon. Sjekk tillatelse og at siden kjører over HTTPS.'
+        detail ?? 'Kan ikke aksessere mikrofon. Sjekk tillatelse og at siden kjører over HTTPS.'
       );
     }
   };
 
   const stopRecording = () => {
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-    }
-    if (searchTimerRef.current) {
-      clearTimeout(searchTimerRef.current);
-    }
-    searchAbortRef.current?.abort();
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    if (intentTimerRef.current) clearTimeout(intentTimerRef.current);
+    intentAbortRef.current?.abort();
 
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     audioContextRef.current?.close();
@@ -423,12 +506,16 @@ export function WhisperKioskClient({
     }
 
     setIsRecording(false);
+    setIsUnderstanding(false);
     setAnalyser(null);
   };
 
+  const showAnswer = isProcessingRAG || Boolean(n8nResponse);
+  const idleLayout = !isRecording && !showAnswer;
+
   return (
-    <div className="min-h-[100dvh] bg-[#050505] text-white flex flex-col relative overflow-hidden font-sans">
-      <header className="flex justify-between items-center px-6 sm:px-10 py-6 border-b border-white/5 z-20">
+    <div className="h-[100dvh] bg-[#050505] text-white flex flex-col overflow-hidden font-sans">
+      <header className="flex justify-between items-center px-6 sm:px-10 py-6 border-b border-white/5 z-20 shrink-0">
         <div className="flex items-center gap-4">
           <div className="w-10 h-10 bg-emerald-500 rounded-lg flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.4)]">
             <div className="w-5 h-5 border-2 border-white rounded-full" />
@@ -452,90 +539,70 @@ export function WhisperKioskClient({
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col items-center justify-center relative w-full px-4">
-        <AnimatePresence mode="wait">
-          {!isRecording ? (
-            <motion.div
-              key="idle"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="flex flex-col items-center gap-8 cursor-pointer group"
-              onClick={startRecording}
-            >
-              <div className="relative">
-                <div className="absolute inset-0 bg-emerald-500/20 rounded-full blur-3xl group-hover:bg-emerald-500/30 transition-colors" />
-                <div className="w-36 h-36 sm:w-48 sm:h-48 rounded-full bg-[#111] border border-white/10 flex items-center justify-center group-hover:border-emerald-500/50 transition-all shadow-2xl relative z-10">
-                  <Mic className="w-14 h-14 sm:w-16 sm:h-16 text-emerald-400" />
-                </div>
-              </div>
-              <div className="space-y-3 text-center">
-                <h2 className="text-3xl sm:text-5xl font-light tracking-tight">Trykk for å snakke</h2>
-                <p className="text-white/60 text-base sm:text-lg font-light">
-                  Tale transkriberes lokalt og sendes til {displayName}.
-                </p>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="recording"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="w-full max-w-4xl mx-auto"
-            >
-              <div className="text-center mb-8">
-                <p className="text-emerald-400 font-mono text-sm tracking-[0.3em] uppercase mb-4">
-                  Lytter…
-                </p>
-                <Visualizer analyser={analyser} isActive={isRecording} />
-              </div>
-              <div className="bg-[#0F0F0F] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">
-                <p className="text-xl sm:text-2xl leading-relaxed font-medium min-h-[4rem]">
-                  {transcript || <span className="text-white/40 italic">Lytter…</span>}
-                </p>
-                {(isSearching || liveSearched || liveHits.length > 0) && (
-                  <div className="mt-6 space-y-3 border-t border-white/10 pt-5">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-emerald-300/80">
-                      {isSearching ? "Søker i kunnskapsbasen…" : "Treff mens du snakker"}
-                    </p>
-                    {liveSearched && liveHits.length === 0 && !isSearching && (
-                      <p className="text-sm text-white/50">Ingen treff i kunnskapsbasen ennå.</p>
-                    )}
-                    {liveHits.map((hit) => (
-                      <div key={`${hit.fileName}-${hit.snippet.slice(0, 24)}`} className="rounded-2xl bg-white/5 px-4 py-3">
-                        <p className="text-xs font-semibold text-emerald-200">{hit.fileName}</p>
-                        <p className="mt-1 text-sm text-white/75 leading-relaxed">{hit.snippet}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={stopRecording}
-                className="mt-10 px-8 py-3 bg-white/5 text-white/80 rounded-full border border-white/10 hover:bg-white/10 flex items-center gap-3 mx-auto text-sm font-medium uppercase tracking-widest"
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3">
+        <main
+          className={`min-h-0 overflow-y-auto px-4 py-8 lg:col-span-2 flex flex-col ${
+            idleLayout ? 'items-center justify-center' : 'items-center'
+          }`}
+        >
+          <AnimatePresence mode="wait">
+            {!isRecording ? (
+              <motion.div
+                key="idle"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="flex flex-col items-center gap-8 cursor-pointer group"
+                onClick={startRecording}
               >
-                <MicOff className="w-4 h-4" />
-                Stopp
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
+                <div className="relative">
+                  <div className="absolute inset-0 bg-emerald-500/20 rounded-full blur-3xl group-hover:bg-emerald-500/30 transition-colors" />
+                  <div className="w-36 h-36 sm:w-48 sm:h-48 rounded-full bg-[#111] border border-white/10 flex items-center justify-center group-hover:border-emerald-500/50 transition-all shadow-2xl relative z-10">
+                    <Mic className="w-14 h-14 sm:w-16 sm:h-16 text-emerald-400" />
+                  </div>
+                </div>
+                <div className="space-y-3 text-center">
+                  <h2 className="text-3xl sm:text-5xl font-light tracking-tight">Trykk for å snakke</h2>
+                  <p className="text-white/60 text-base sm:text-lg font-light">
+                    Tale transkriberes lokalt og sendes til {displayName}.
+                  </p>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="recording"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="w-full max-w-4xl mx-auto"
+              >
+                <div className="text-center mb-8">
+                  <p className="text-emerald-400 font-mono text-sm tracking-[0.3em] uppercase mb-4">
+                    Lytter…
+                  </p>
+                  <Visualizer analyser={analyser} isActive={isRecording} />
+                </div>
+                <div className="bg-[#0F0F0F] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">
+                  <p className="text-xl sm:text-2xl leading-relaxed font-medium min-h-[4rem]">
+                    {transcript || <span className="text-white/40 italic">Lytter…</span>}
+                  </p>
+                  {isUnderstanding && (
+                    <p className="mt-4 text-sm text-emerald-200/80">Forstår forespørselen…</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={stopRecording}
+                  className="mt-10 px-8 py-3 bg-white/5 text-white/80 rounded-full border border-white/10 hover:bg-white/10 flex items-center gap-3 mx-auto text-sm font-medium uppercase tracking-widest"
+                >
+                  <MicOff className="w-4 h-4" />
+                  Stopp
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-      <AnimatePresence>
-        {(isProcessingRAG || n8nResponse) && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-[#050505]/95 backdrop-blur-3xl flex items-center justify-center p-4 sm:p-8"
-          >
-            <motion.div
-              initial={{ y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              className="w-full max-w-3xl bg-[#0F0F0F] border border-white/10 rounded-3xl p-8 shadow-2xl"
-            >
+          {showAnswer && (
+            <div className="mt-8 w-full max-w-4xl bg-[#0F0F0F] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">
               <p className="text-sm text-white/50 italic mb-6">&ldquo;{finalTranscript}&rdquo;</p>
               {isProcessingRAG ? (
                 <div className="flex items-center gap-4 text-emerald-200/80">
@@ -554,21 +621,24 @@ export function WhisperKioskClient({
                 <div className="mt-8 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => {
-                      setN8nResponse(null);
-                      setFinalTranscript('');
-                      lastSentRef.current = '';
-                    }}
+                    onClick={clearSearchResults}
                     className="px-6 py-2 rounded-full border border-white/10 bg-white/5 text-xs uppercase tracking-widest hover:bg-white/10"
                   >
-                    Lukk
+                    Nullstill
                   </button>
                 </div>
               )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          )}
+        </main>
+
+        <KioskSolutionsPanel
+          mode={panelMode}
+          hits={showingFound ? liveHits : popularHits}
+          isLoading={!showingFound && popularLoading}
+          isSearching={isSearching}
+        />
+      </div>
     </div>
   );
 }
