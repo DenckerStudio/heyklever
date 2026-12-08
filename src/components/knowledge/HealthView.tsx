@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   CheckCircle2,
   ChevronDown,
@@ -45,6 +46,7 @@ export function HealthView({ teamId }: { teamId: string }) {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
+  const [dismissReason, setDismissReason] = useState<Record<string, string>>({});
 
   const fetchRecommendations = useCallback(async () => {
     try {
@@ -72,16 +74,22 @@ export function HealthView({ teamId }: { teamId: string }) {
       list.push(rec);
       byDoc.set(key, list);
     }
-    return { groups: Array.from(byDoc.values()) };
+    const groups = Array.from(byDoc.values()).sort((a, b) => {
+      const aCovered = (mergeGroup(a).metadata_recommendations?.coverage_score ?? 0) >= 0.72;
+      const bCovered = (mergeGroup(b).metadata_recommendations?.coverage_score ?? 0) >= 0.72;
+      if (aCovered === bCovered) return 0;
+      return aCovered ? 1 : -1;
+    });
+    return { groups };
   }, [recommendations]);
 
-  const updateStatus = async (id: string, status: string) => {
+  const updateStatus = async (id: string, status: string, reason?: string) => {
     setUpdating(id);
     try {
       await fetch("/api/analytics/recommendations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ id, status, reason }),
       });
       await fetchRecommendations();
     } finally {
@@ -151,11 +159,15 @@ export function HealthView({ teamId }: { teamId: string }) {
                       )}
                     </div>
                     <div className="flex items-center gap-2">
-                      {meta.priority && (
+                      {covered ? (
+                        <Badge variant="secondary" className="text-xs">
+                          Already covered
+                        </Badge>
+                      ) : meta.priority ? (
                         <Badge variant="outline" className="text-xs capitalize">
                           {meta.priority}
                         </Badge>
-                      )}
+                      ) : null}
                       {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                     </div>
                   </div>
@@ -190,18 +202,35 @@ export function HealthView({ teamId }: { teamId: string }) {
                       </div>
                     )}
                     {rec.status === "pending" && (
-                      <div className="flex flex-wrap gap-2 pt-2 border-t">
-                        <Button size="sm" onClick={() => void updateStatus(rec.id, "ai_fix")} disabled={updating === rec.id}>
-                          {covered ? "Improve existing" : "Generate draft"}
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => void updateStatus(rec.id, "created")}>
-                          <CheckCircle2 className="h-4 w-4 mr-1" />
-                          Mark done
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => void updateStatus(rec.id, "dismissed")}>
-                          <XCircle className="h-4 w-4 mr-1" />
-                          Dismiss
-                        </Button>
+                      <div className="space-y-2 pt-2 border-t">
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" onClick={() => void updateStatus(rec.id, "ai_fix")} disabled={updating === rec.id}>
+                            {covered ? "Improve existing" : "Generate draft"}
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => void updateStatus(rec.id, "created")}>
+                            <CheckCircle2 className="h-4 w-4 mr-1" />
+                            Mark done
+                          </Button>
+                        </div>
+                        <div className="flex flex-wrap gap-2 items-center">
+                          <Input
+                            value={dismissReason[rec.id] ?? ""}
+                            onChange={(event) =>
+                              setDismissReason((prev) => ({ ...prev, [rec.id]: event.target.value }))
+                            }
+                            placeholder="Dismiss reason (optional)"
+                            className="h-8 max-w-xs"
+                          />
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void updateStatus(rec.id, "dismissed", dismissReason[rec.id])}
+                            disabled={updating === rec.id}
+                          >
+                            <XCircle className="h-4 w-4 mr-1" />
+                            Dismiss
+                          </Button>
+                        </div>
                       </div>
                     )}
                   </CardContent>

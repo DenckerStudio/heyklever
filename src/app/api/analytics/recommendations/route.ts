@@ -80,7 +80,11 @@ export async function PATCH(req: NextRequest) {
     const supabase = await createSupabaseServerClient();
     const body = await req.json();
     
-    const { id, status } = body;
+    const { id, status, reason } = body as {
+      id?: string;
+      status?: string;
+      reason?: string;
+    };
     
     if (!id || !status) {
       return NextResponse.json(
@@ -99,9 +103,28 @@ export async function PATCH(req: NextRequest) {
     }
     const statusToStore = status === "ai_fix" ? "analyzing" : status;
 
+    const { data: current } = await supabase
+      .from("content_recommendations")
+      .select("metadata_recommendations")
+      .eq("id", id)
+      .maybeSingle();
+
+    const prevMeta =
+      current?.metadata_recommendations && typeof current.metadata_recommendations === "object"
+        ? (current.metadata_recommendations as Record<string, unknown>)
+        : {};
+    const metadata =
+      statusToStore === "dismissed" && typeof reason === "string" && reason.trim()
+        ? { ...prevMeta, dismiss_reason: reason.trim() }
+        : prevMeta;
+
     const { data, error } = await supabase
       .from("content_recommendations")
-      .update({ status: statusToStore, updated_at: new Date().toISOString() })
+      .update({
+        status: statusToStore,
+        metadata_recommendations: metadata,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", id)
       .select()
       .single();
