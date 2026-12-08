@@ -1,6 +1,6 @@
 "use client";
 
-import { Marquee } from "@/components/ui/marquee";
+import { Marquee, MarqueeEdge } from "@/components/ui/marquee";
 import { testimonials } from "@/components/landing/landing-copy";
 import { SectionHeading } from "@/components/landing/reveal";
 
@@ -39,20 +39,15 @@ export function TestimonialsMarquee() {
 
   return (
     <section id="testimonials" className="scroll-mt-28 overflow-hidden py-20 sm:py-28">
-      <style>{`
-        @media (prefers-reduced-motion: reduce) {
-          .landing-marquee * { animation: none !important; }
-        }
-      `}</style>
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <SectionHeading
           eyebrow="Testimonials"
           title="Trusted by teams who live in their documents."
         />
       </div>
-      <div className="landing-marquee relative mt-12">
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#050508] to-transparent sm:w-24" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#050508] to-transparent sm:w-24" />
+      <div className="relative mt-12">
+        <MarqueeEdge side="left" />
+        <MarqueeEdge side="right" />
         <Marquee pauseOnHover className="[--duration:46s] [--gap:1rem]">
           {testimonials.map((item) => (
             <QuoteCard key={item.author} {...item} />

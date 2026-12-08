@@ -33,6 +33,18 @@ interface MarqueeProps extends ComponentPropsWithoutRef<"div"> {
   repeat?: number
 }
 
+export function MarqueeEdge({ side }: { side: "left" | "right" }) {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-y-0 z-10 w-24 from-[#050508]/30 via-[#050508]/10 to-transparent sm:w-40",
+        side === "left" ? "left-0 bg-gradient-to-r" : "right-0 bg-gradient-to-l",
+      )}
+    />
+  )
+}
+
 export function Marquee({
   className,
   reverse = false,
@@ -59,7 +71,7 @@ export function Marquee({
         .map((_, i) => (
           <div
             key={i}
-            className={cn("flex shrink-0 justify-around [gap:var(--gap)]", {
+            className={cn("flex w-max shrink-0 justify-around [gap:var(--gap)] motion-reduce:animate-none", {
               "animate-marquee flex-row": !vertical,
               "animate-marquee-vertical flex-col": vertical,
               "group-hover:[animation-play-state:paused]": pauseOnHover,
