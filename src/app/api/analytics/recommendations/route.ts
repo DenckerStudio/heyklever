@@ -2,6 +2,35 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 
+const GAP_FILLER_WEBHOOK_PATH = "/webhook/aed90087-9f91-4ae0-828a-261cf71a6707";
+
+function gapFillerWebhookUrl(): string | null {
+  const explicit = process.env.N8N_KNOWLEDGE_GAP_FILLER_WEBHOOK_URL?.trim();
+  if (explicit) return explicit;
+  const base = process.env.N8N_BASE_URL?.trim().replace(/\/$/, "");
+  return base ? `${base}${GAP_FILLER_WEBHOOK_PATH}` : null;
+}
+
+async function triggerGapFillerWebhook(): Promise<void> {
+  const url = gapFillerWebhookUrl();
+  if (!url) {
+    console.warn("Gap Filler webhook URL is not configured");
+    return;
+  }
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      console.warn("Gap Filler webhook failed:", res.status);
+    }
+  } catch (error) {
+    console.warn("Gap Filler webhook error:", error);
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     const supabase = await createSupabaseServerClient();
@@ -135,6 +164,10 @@ export async function PATCH(req: NextRequest) {
         { error: "Failed to update recommendation" },
         { status: 500 }
       );
+    }
+
+    if (status === "ai_fix") {
+      await triggerGapFillerWebhook();
     }
 
     return NextResponse.json({ success: true, data });
