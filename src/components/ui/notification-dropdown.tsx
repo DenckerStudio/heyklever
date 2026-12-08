@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { NotificationItem } from './notification-item';
 import { NotificationModal } from './notification-modal';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { createPostgresChannel } from '@/lib/supabase/realtime-channel';
 import { useTeams } from '@/lib/hooks/useTeams';
 
 interface Notification {
@@ -123,8 +124,7 @@ export function NotificationDropdown({ className }: NotificationDropdownProps) {
     fetchNotifications();
 
     // Subscribe to realtime changes
-    const channel = supabase
-      .channel(`notifications:${currentTeam.id}`)
+    const channel = createPostgresChannel(supabase, `notifications:${currentTeam.id}`)
       .on(
         'postgres_changes',
         {

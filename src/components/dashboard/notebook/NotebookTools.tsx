@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { createPostgresChannel } from "@/lib/supabase/realtime-channel";
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -117,8 +118,7 @@ export function NotebookTools({
 
     fetchSessions();
     
-    const channel = supabase
-      .channel('search_analytics_changes')
+    const channel = createPostgresChannel(supabase, 'search_analytics_changes')
       .on(
         'postgres_changes',
         {

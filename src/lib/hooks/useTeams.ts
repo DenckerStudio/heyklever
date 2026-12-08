@@ -70,7 +70,7 @@ export function useTeams() {
         .from("profiles")
         .select("default_team_id")
         .eq("id", user.id)
-        .single();
+        .maybeSingle();
 
       // Set current team from cookie, default team, or first team
       const cookieTeamId = typeof document !== 'undefined'
