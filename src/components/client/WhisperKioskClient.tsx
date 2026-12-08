@@ -81,20 +81,14 @@ function TypewriterText({ text }: { text: string }) {
   const [displayedText, setDisplayedText] = useState('');
 
   useEffect(() => {
-    let index = 0;
     setDisplayedText('');
     if (!text) return;
 
+    let index = 0;
     const intervalId = setInterval(() => {
-      setDisplayedText((prev) => {
-        if (index < text.length) {
-          const newStr = prev + text.charAt(index);
-          index++;
-          return newStr;
-        }
-        clearInterval(intervalId);
-        return prev;
-      });
+      index += 1;
+      setDisplayedText(text.slice(0, index));
+      if (index >= text.length) clearInterval(intervalId);
     }, 15);
 
     return () => clearInterval(intervalId);
