@@ -1,16 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export async function createMemberFolder(teamId: string, userId: string) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
+    const serviceKey = getSupabaseSecretKey();
     const bucket = process.env.SUPABASE_STORAGE_BUCKET || "team-files";
 
     if (!supabaseUrl || !serviceKey) {
       return { success: false, message: "Supabase env not configured" };
     }
 
-    const admin = createClient(supabaseUrl, serviceKey);
+    const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
 
     const memberFolderPath = `teams/${teamId}/Members/${userId}/.keep`;
 

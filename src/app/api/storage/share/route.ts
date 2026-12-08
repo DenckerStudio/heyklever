@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import crypto from "node:crypto";
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 // POST: create share link (file or folder)
 // body: { scope: 'public'|'private', path: string, type: 'file'|'folder', expiresInHours?: number }
@@ -74,9 +75,9 @@ export async function GET(req: NextRequest) {
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
+    const serviceKey = getSupabaseSecretKey();
     const bucket = teamFolder.storage_bucket || process.env.SUPABASE_STORAGE_BUCKET || "team-files";
-    const admin = createClient(supabaseUrl, serviceKey);
+    const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
 
     let baseFolderPath = data.scope === "public" ? teamFolder.public_folder_id : teamFolder.private_folder_id;
     if (!baseFolderPath) {

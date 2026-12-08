@@ -27,6 +27,7 @@
 
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
+import { secretSupabaseClientOptions } from '../src/lib/supabase/keys';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { execSync } from 'child_process';
@@ -58,7 +59,7 @@ loadEnvFile();
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY;
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 
 if (!stripeSecretKey) {
@@ -67,7 +68,7 @@ if (!stripeSecretKey) {
 }
 
 if (!supabaseUrl || !supabaseServiceKey) {
-  console.error('❌ NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required');
+  console.error('❌ NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY are required');
   process.exit(1);
 }
 
@@ -75,12 +76,11 @@ const stripe = new Stripe(stripeSecretKey, {
   apiVersion: '2025-09-30.clover',
 });
 
-const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-  },
-});
+const supabaseAdmin = createClient(
+  supabaseUrl,
+  supabaseServiceKey,
+  secretSupabaseClientOptions(supabaseServiceKey)
+);
 
 // Parse command line arguments
 function parseArgs() {

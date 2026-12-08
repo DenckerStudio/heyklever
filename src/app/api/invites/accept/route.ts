@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient, createSupabaseServiceRoleClient, getServerUser } from "@/lib/supabase/server";
+import { supabaseSecretHeaders } from "@/lib/supabase/keys";
 import { createMemberFolder } from "@/lib/storage/member-folders";
 
 export async function POST(req: NextRequest) {
@@ -27,12 +28,10 @@ export async function POST(req: NextRequest) {
     // 1) Insert membership if not exists (using upsert to handle duplicates)
     const memberRes = await fetch(`${url}/rest/v1/team_members`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${key}`,
-        apikey: key,
+      headers: supabaseSecretHeaders(key, {
         'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates',
-      },
+        Prefer: 'resolution=merge-duplicates',
+      }),
       body: JSON.stringify({
         team_id: invite.team_id,
         user_id: user.id,
@@ -56,11 +55,9 @@ export async function POST(req: NextRequest) {
     
     const updateRes = await fetch(`${url}/rest/v1/invites?id=eq.${invite.id}`, {
       method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${key}`,
-        apikey: key,
+      headers: supabaseSecretHeaders(key, {
         'Content-Type': 'application/json',
-      },
+      }),
       body: JSON.stringify({ accepted_at: acceptedAt }),
     });
     
@@ -75,11 +72,9 @@ export async function POST(req: NextRequest) {
     // 3) Update user profile to mark as invited and set default team
     const profileRes = await fetch(`${url}/rest/v1/profiles?id=eq.${user.id}`, {
       method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${key}`,
-        apikey: key,
+      headers: supabaseSecretHeaders(key, {
         'Content-Type': 'application/json',
-      },
+      }),
       body: JSON.stringify({ 
         invited_user: true,
         default_team_id: invite.team_id,

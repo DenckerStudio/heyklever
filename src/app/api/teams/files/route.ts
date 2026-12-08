@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 interface TeamFile {
   id: string;
@@ -64,9 +65,9 @@ export async function GET(req: NextRequest) {
 
     // Use service role for storage operations
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
+    const serviceKey = getSupabaseSecretKey();
     const bucket = teamFolder.storage_bucket || process.env.SUPABASE_STORAGE_BUCKET || "team-files";
-    const admin = createClient(supabaseUrl, serviceKey);
+    const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
 
     // Build the full path
     const basePrefix = teamFolder.folder_id || `teams/${teamId}`;
@@ -109,8 +110,8 @@ export async function GET(req: NextRequest) {
           path: itemPath,
           size: item.metadata?.size,
           mimeType: item.metadata?.mimetype,
-          createdAt: item.created_at,
-          updatedAt: item.updated_at,
+          createdAt: item.created_at ?? undefined,
+          updatedAt: item.updated_at ?? undefined,
         };
 
         // If metadata is requested, try to get document metadata from the documents table
