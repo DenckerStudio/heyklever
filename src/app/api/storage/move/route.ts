@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
-import { minioClient, ensureTeamBucket } from "@/lib/storage/minio";
-import { CopyConditions } from "minio";
+import {
+  getTeamStorageContext,
+  moveObject,
+  resolveObjectKey,
+} from "@/lib/storage/team-storage";
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,36 +27,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No team context" }, { status: 400 });
     }
 
-    const { data: teamFolder } = await supabaseServer
-      .from("team_folders")
-      .select("team_id, folder_id")
-      .eq("team_id", teamId)
-      .single();
-
-    if (!teamFolder) {
+    const ctx = await getTeamStorageContext(teamId);
+    if (!ctx) {
       return NextResponse.json({ error: "Team folder not found" }, { status: 404 });
     }
 
-    const bucket = await ensureTeamBucket(teamId);
-
-    // Object keys relative to bucket root
-    const sourceFull = path;
-    const targetFull = targetPath;
-    const minioSourcePath = `/${bucket}/${sourceFull}`;
+    const sourceFull = resolveObjectKey(ctx, scope, path, session.user.id);
+    const targetFull = resolveObjectKey(ctx, scope, targetPath, session.user.id);
 
     try {
-      await minioClient.copyObject(bucket, targetFull, minioSourcePath, new CopyConditions());
-      await minioClient.removeObject(bucket, sourceFull);
+      await moveObject(ctx, sourceFull, targetFull);
       return NextResponse.json({ success: true, path: targetFull });
-    } catch (error: any) {
-      console.error("Error moving in MinIO:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Move failed";
+      console.error("Error moving in storage:", error);
+      return NextResponse.json({ error: message }, { status: 500 });
     }
-
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }
 }
-
-
-

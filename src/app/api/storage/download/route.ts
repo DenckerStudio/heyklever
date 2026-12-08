@@ -1,7 +1,12 @@
 import { NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
-import { minioClient, ensureTeamBucket } from "@/lib/storage/minio";
+import {
+  downloadObject,
+  findObjectByFileName,
+  getTeamStorageContext,
+  resolveObjectKey,
+} from "@/lib/storage/team-storage";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -21,94 +26,45 @@ export async function GET(req: NextRequest) {
     return new Response("No team context", { status: 400 });
   }
 
-  const { data: teamFolder } = await supabaseServer
-    .from("team_folders")
-    .select("team_id, folder_id, storage_bucket")
-    .eq("team_id", teamId)
-    .single();
-
-  if (!teamFolder) {
+  const ctx = await getTeamStorageContext(teamId);
+  if (!ctx) {
     return new Response("Not found", { status: 404 });
   }
 
-  // Ensure bucket exists dynamically
-  const bucket = await ensureTeamBucket(teamId);
-
-  // Object key = path (relative to bucket root)
-  let fullPath = path || "";
-  if (!fullPath) {
+  if (!path) {
     return new Response("path is required", { status: 400 });
   }
-  const baseFolderPath = ""; // listing fallback uses bucket root
-  let dataStream: any = null;
-  let fileError: any = null;
 
-  // Determine content type based on file extension
+  let objectKey = resolveObjectKey(ctx, scope, path, session.user.id);
   const fileName = path.split("/").pop() || "file";
   const ext = fileName.split(".").pop()?.toLowerCase() || "";
   let contentType = "application/octet-stream";
-  let disposition = "inline"; // Default to inline for viewing in browser
-  
-  if (ext === "pdf") {
-    contentType = "application/pdf";
-  } else if (ext === "png") {
-    contentType = "image/png";
-  } else if (ext === "jpg" || ext === "jpeg") {
-    contentType = "image/jpeg";
-  } else if (ext === "gif") {
-    contentType = "image/gif";
-  } else if (ext === "txt") {
-    contentType = "text/plain";
-  } else if (ext === "html") {
-    contentType = "text/html";
-  }
+  const disposition = "inline";
 
-  try {
-    // First try to download directly
-    dataStream = await minioClient.getObject(bucket, fullPath);
-  } catch (error) {
-    // If direct download fails and path looks like just a filename, search for it
-    if (!path.includes("/")) {
-      try {
-        const objectsStream = minioClient.listObjectsV2(bucket, baseFolderPath, true);
-        const foundPath = await new Promise<string | null>((resolve, reject) => {
-          objectsStream.on('data', (obj) => {
-            if (obj.name && obj.name.endsWith(`/${path}`)) {
-              resolve(obj.name);
-            }
-          });
-          objectsStream.on('error', reject);
-          objectsStream.on('end', () => resolve(null));
-        });
+  if (ext === "pdf") contentType = "application/pdf";
+  else if (ext === "png") contentType = "image/png";
+  else if (ext === "jpg" || ext === "jpeg") contentType = "image/jpeg";
+  else if (ext === "gif") contentType = "image/gif";
+  else if (ext === "txt") contentType = "text/plain";
+  else if (ext === "html") contentType = "text/html";
 
-        if (foundPath) {
-          fullPath = foundPath;
-          dataStream = await minioClient.getObject(bucket, fullPath);
-        } else {
-          fileError = new Error("File not found in MinIO");
-        }
-      } catch (searchError) {
-        fileError = searchError;
-      }
-    } else {
-      fileError = error;
+  let { data: blob, error } = await downloadObject(ctx, objectKey);
+
+  if ((error || !blob) && !path.includes("/")) {
+    const found = await findObjectByFileName(ctx, path);
+    if (found) {
+      objectKey = found;
+      const retry = await downloadObject(ctx, objectKey);
+      blob = retry.data;
+      error = retry.error;
     }
   }
 
-  if (fileError || !dataStream) {
-    return new Response(fileError?.message || "Download failed", { status: 404 });
+  if (error || !blob) {
+    return new Response(error?.message || "Download failed", { status: 404 });
   }
 
-  // Convert MinIO stream to Web ReadableStream
-  const readableStream = new ReadableStream({
-    start(controller) {
-      dataStream.on('data', (chunk: any) => controller.enqueue(chunk));
-      dataStream.on('end', () => controller.close());
-      dataStream.on('error', (err: any) => controller.error(err));
-    }
-  });
-
-  return new Response(readableStream, {
+  return new Response(blob, {
     status: 200,
     headers: {
       "Content-Type": contentType,
@@ -117,5 +73,3 @@ export async function GET(req: NextRequest) {
     },
   });
 }
-
-

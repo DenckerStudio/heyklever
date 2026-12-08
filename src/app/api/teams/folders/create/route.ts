@@ -3,7 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
 import { getGoogleAccessTokenFromServiceAccount } from "@/lib/google/serviceAccount";
 import { setupDriveNotifications, setupSubfolderNotifications } from "@/lib/google/driveNotifications";
-import { createClient } from "@supabase/supabase-js";
+import { createSupabaseStorageFolder } from "@/lib/storage/team-storage";
 
 export async function POST(req: NextRequest) {
   try {
@@ -261,59 +261,6 @@ async function getGoogleDriveAccessToken() {
   } catch (error) {
     console.error("Error getting Google Drive access token:", error);
     return null;
-  }
-}
-
-async function createSupabaseStorageFolder(teamId: string, teamName: string) {
-  try {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
-    if (!supabaseUrl || !serviceKey) {
-      return { success: false, message: "Supabase env not configured" };
-    }
-
-    const admin = createClient(supabaseUrl, serviceKey);
-
-    const bucket = process.env.SUPABASE_STORAGE_BUCKET || "team-files";
-
-    // Ensure bucket exists (ignore error if exists)
-    await admin.storage.createBucket(bucket, { public: false }).catch(() => {});
-
-    // Create team root folder with a .keep file
-    const basePath = `teams/${teamId}`;
-    const keepPath = `${basePath}/.keep`;
-
-    // Check if folder already exists
-    const { data: existingFiles } = await admin.storage.from(bucket).list(basePath);
-    
-    if (existingFiles && existingFiles.length > 0) {
-      console.log('Supabase Storage folder already exists for team:', teamId);
-      // Folder already exists, just return the structure
-      return {
-        success: true,
-        folderId: basePath,
-        folderName: `${teamName} - Supabase`,
-        folderUrl: `supabase://${bucket}/${basePath}`,
-        // Keep these for backward compatibility, but they point to root now
-        publicFolderId: basePath,
-        privateFolderId: basePath,
-      };
-    }
-
-    // Create team root folder if it doesn't exist
-    await admin.storage.from(bucket).upload(keepPath, "", { upsert: true, contentType: "text/plain" }).catch(() => {});
-
-    return {
-      success: true,
-      folderId: basePath,
-      folderName: `${teamName} - Supabase`,
-      folderUrl: `supabase://${bucket}/${basePath}`,
-      // Keep these for backward compatibility, but they point to root now
-      publicFolderId: basePath,
-      privateFolderId: basePath,
-    };
-  } catch (error) {
-    return { success: false, message: `Failed to create Supabase storage folder: ${error instanceof Error ? error.message : "Unknown error"}` };
   }
 }
 
