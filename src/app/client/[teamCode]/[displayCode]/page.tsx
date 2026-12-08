@@ -1,10 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
 import { notFound } from "next/navigation";
 import { GlobalChat } from '@/components/ui/global-chat';
 import { WhisperKioskClient } from '@/components/client/WhisperKioskClient';
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler';
 import { StripedPattern } from '@/components/magicui/striped-pattern';
-import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type RouteParams = { teamCode: string; displayCode: string };
 
@@ -34,25 +33,26 @@ interface ClientUrlSettings {
 
 export default async function ClientPage({ params }: { params: Promise<RouteParams> }) {
   const { teamCode, displayCode } = await params;
-  
-  // Server-side admin client (bypasses RLS). Never expose this key to the client.
-  const admin = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    getSupabaseSecretKey(),
-    secretSupabaseClientOptions(getSupabaseSecretKey())
-  );
+  const normalizedTeamCode = teamCode.toUpperCase();
+  const normalizedDisplayCode = displayCode.toUpperCase();
+
+  const admin = createSupabaseAdminClient();
 
   // Fetch the public link by denormalized keys (no join needed)
   const { data: clientUrl, error: clientError } = await admin
     .from("client_urls")
     .select("id, team_id, name, description, display_code, team_code, is_active, settings")
-    .eq("team_code", teamCode)
-    .eq("display_code", displayCode)
+    .eq("team_code", normalizedTeamCode)
+    .eq("display_code", normalizedDisplayCode)
     .eq("is_active", true)
     .single();
 
   if (clientError || !clientUrl) {
-    console.log('Client URL not found:', { teamCode, displayCode, error: clientError });
+    console.log('Client URL not found:', {
+      teamCode: normalizedTeamCode,
+      displayCode: normalizedDisplayCode,
+      error: clientError,
+    });
     notFound();
   }
 
@@ -150,22 +150,18 @@ export default async function ClientPage({ params }: { params: Promise<RoutePara
 
 export async function generateMetadata({ params }: { params: Promise<RouteParams> }) {
   const { teamCode, displayCode } = await params;
-  
-  // Server-side admin client (bypasses RLS)
-  const admin = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    getSupabaseSecretKey(),
-    secretSupabaseClientOptions(getSupabaseSecretKey())
-  );
+  const normalizedTeamCode = teamCode.toUpperCase();
+  const normalizedDisplayCode = displayCode.toUpperCase();
 
-  // Get client info including settings for displayName
+  const admin = createSupabaseAdminClient();
+
   const { data: clientUrl } = await admin
     .from("client_urls")
     .select("name, description, team_id, settings")
-    .eq("team_code", teamCode)
-    .eq("display_code", displayCode)
+    .eq("team_code", normalizedTeamCode)
+    .eq("display_code", normalizedDisplayCode)
     .eq("is_active", true)
-    .single();
+    .maybeSingle();
 
   let teamName: string | undefined;
   if (clientUrl?.team_id) {
