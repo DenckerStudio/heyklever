@@ -30,7 +30,7 @@ type SettingsTab = "general" | "client-urls" | "danger";
 
 const tabs: { id: SettingsTab; label: string; icon: typeof Settings; description: string }[] = [
   { id: "general", label: "General", icon: Building2, description: "Team identity & preferences" },
-  { id: "client-urls", label: "Client URLs", icon: Globe, description: "Public AI chat interfaces" },
+  { id: "client-urls", label: "Client URLs", icon: Globe, description: "Public chat or Whisper kiosk interfaces" },
   { id: "danger", label: "Danger Zone", icon: AlertTriangle, description: "Irreversible actions" },
 ];
 

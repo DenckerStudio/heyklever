@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 // Type definitions for Client URL settings
 type Language = "no" | "en" | "sv" | "da";
 type FileAccessMode = "all_public" | "selected_files";
+type InterfaceMode = "chat" | "whisper_kiosk";
 
 interface ClientUrlSettings {
   // Existing
@@ -20,11 +21,14 @@ interface ClientUrlSettings {
   // File access
   fileAccessMode?: FileAccessMode;
   allowedFileIds?: string[];
+  // Public interface type
+  interfaceMode?: InterfaceMode;
 }
 
 // Validation constants
 const VALID_LANGUAGES: Language[] = ["no", "en", "sv", "da"];
 const VALID_FILE_ACCESS_MODES: FileAccessMode[] = ["all_public", "selected_files"];
+const VALID_INTERFACE_MODES: InterfaceMode[] = ["chat", "whisper_kiosk"];
 const MAX_DISPLAY_NAME_LENGTH = 50;
 const MAX_WELCOME_MESSAGE_LENGTH = 200;
 const MAX_PLACEHOLDER_LENGTH = 100;
@@ -111,6 +115,17 @@ function validateSettings(settings: Partial<ClientUrlSettings>): {
       return { valid: false, sanitized: {}, error: `fileAccessMode must be one of: ${VALID_FILE_ACCESS_MODES.join(", ")}` };
     }
     sanitized.fileAccessMode = settings.fileAccessMode;
+  }
+
+  if (settings.interfaceMode !== undefined) {
+    if (!VALID_INTERFACE_MODES.includes(settings.interfaceMode)) {
+      return {
+        valid: false,
+        sanitized: {},
+        error: `interfaceMode must be one of: ${VALID_INTERFACE_MODES.join(", ")}`,
+      };
+    }
+    sanitized.interfaceMode = settings.interfaceMode;
   }
 
   // Validate allowedFileIds

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { notFound } from "next/navigation";
 import { GlobalChat } from '@/components/ui/global-chat';
+import { WhisperKioskClient } from '@/components/client/WhisperKioskClient';
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler';
 import { StripedPattern } from '@/components/magicui/striped-pattern';
 
@@ -27,6 +28,7 @@ interface ClientUrlSettings {
   // File access
   fileAccessMode?: 'all_public' | 'selected_files';
   allowedFileIds?: string[];
+  interfaceMode?: 'chat' | 'whisper_kiosk';
 }
 
 export default async function ClientPage({ params }: { params: Promise<RouteParams> }) {
@@ -72,6 +74,21 @@ export default async function ClientPage({ params }: { params: Promise<RoutePara
   
   // Use displayName if set, otherwise fall back to name
   const displayName = clientSettings.displayName || clientUrl.name;
+  const interfaceMode = clientSettings.interfaceMode ?? 'chat';
+
+  if (interfaceMode === 'whisper_kiosk') {
+    return (
+      <WhisperKioskClient
+        teamId={team.id}
+        teamName={team.name}
+        clientCode={clientUrl.display_code}
+        displayName={displayName}
+        language={clientSettings.language}
+        fileAccessMode={clientSettings.fileAccessMode}
+        allowedFileIds={clientSettings.allowedFileIds}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen relative w-full overflow-hidden bg-background text-foreground selection:bg-primary/20">
