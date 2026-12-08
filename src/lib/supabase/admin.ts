@@ -1,21 +1,17 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from '@/lib/supabase/keys';
 
 let cachedAdmin: SupabaseClient | null = null;
 
 export function createSupabaseAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const secretKey = getSupabaseSecretKey();
 
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error('Missing Supabase Service Role Key or URL');
+  if (!supabaseUrl) {
+    throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL');
   }
 
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
+  return createClient(supabaseUrl, secretKey, secretSupabaseClientOptions(secretKey));
 }
 
 export function getSupabaseAdminClient() {

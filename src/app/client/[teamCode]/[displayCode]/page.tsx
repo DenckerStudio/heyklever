@@ -4,6 +4,7 @@ import { GlobalChat } from '@/components/ui/global-chat';
 import { WhisperKioskClient } from '@/components/client/WhisperKioskClient';
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler';
 import { StripedPattern } from '@/components/magicui/striped-pattern';
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 type RouteParams = { teamCode: string; displayCode: string };
 
@@ -37,7 +38,8 @@ export default async function ClientPage({ params }: { params: Promise<RoutePara
   // Server-side admin client (bypasses RLS). Never expose this key to the client.
   const admin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    getSupabaseSecretKey(),
+    secretSupabaseClientOptions(getSupabaseSecretKey())
   );
 
   // Fetch the public link by denormalized keys (no join needed)
@@ -152,7 +154,8 @@ export async function generateMetadata({ params }: { params: Promise<RouteParams
   // Server-side admin client (bypasses RLS)
   const admin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    getSupabaseSecretKey(),
+    secretSupabaseClientOptions(getSupabaseSecretKey())
   );
 
   // Get client info including settings for displayName

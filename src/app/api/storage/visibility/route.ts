@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient, getServerUser } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export async function GET(req: NextRequest) {
   const user = await getServerUser();
@@ -17,7 +18,8 @@ export async function GET(req: NextRequest) {
 
   const admin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    getSupabaseSecretKey(),
+    secretSupabaseClientOptions(getSupabaseSecretKey())
   );
 
   const { data: docs } = await admin
@@ -55,7 +57,8 @@ export async function PATCH(req: NextRequest) {
 
   const admin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    getSupabaseSecretKey(),
+    secretSupabaseClientOptions(getSupabaseSecretKey())
   );
 
   const { data: docs, error: fetchErr } = await admin

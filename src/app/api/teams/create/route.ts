@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
 import { createTeamFolder } from "@/lib/storage/team-folders";
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export async function POST(req: NextRequest) {
   try {
@@ -100,12 +101,12 @@ export async function POST(req: NextRequest) {
       // Logo was uploaded to temp, move it to team's root folder
       try {
         const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
+        const serviceKey = getSupabaseSecretKey();
         const bucket = logoUrl.bucket || process.env.SUPABASE_STORAGE_BUCKET || "team-files";
         const ext = logoUrl.ext || "png";
         
         if (supabaseUrl && serviceKey) {
-          const admin = createClient(supabaseUrl, serviceKey);
+          const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
           const tempPath = logoUrl.tempPath;
           const finalPath = `teams/${teamId}/logo.${ext}`;
           

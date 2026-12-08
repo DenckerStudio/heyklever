@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getSupabaseSecretKey, secretSupabaseClientOptions } from '@/lib/supabase/keys';
 
 // Supabase Storage webhook receiver
 // Configure: Storage -> bucket (team-files) -> Webhooks -> POST to /api/storage/webhook
@@ -24,8 +25,8 @@ export async function POST(req: NextRequest) {
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
-    const admin = createClient(supabaseUrl, serviceKey);
+    const serviceKey = getSupabaseSecretKey();
+    const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
 
     // Parse Path for Context & Metadata
     // Personal: teams/{teamId}/members/{userId}/AI-Docs/...

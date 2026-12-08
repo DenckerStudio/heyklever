@@ -14,6 +14,7 @@
 
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
+import { secretSupabaseClientOptions } from '../src/lib/supabase/keys';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { 
@@ -50,7 +51,7 @@ loadEnvFile();
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY;
 
 if (!stripeSecretKey) {
   console.error('❌ STRIPE_SECRET_KEY is required');
@@ -58,7 +59,7 @@ if (!stripeSecretKey) {
 }
 
 if (!supabaseUrl || !supabaseServiceKey) {
-  console.error('❌ NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required');
+  console.error('❌ NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY are required');
   process.exit(1);
 }
 
@@ -66,12 +67,11 @@ const stripe = new Stripe(stripeSecretKey, {
   apiVersion: '2025-09-30.clover' as any, // Use latest api version
 });
 
-const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-  },
-});
+const supabaseAdmin = createClient(
+  supabaseUrl,
+  supabaseServiceKey,
+  secretSupabaseClientOptions(supabaseServiceKey)
+);
 
 // Helper types
 interface AddonConfig {

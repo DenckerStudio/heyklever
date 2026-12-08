@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { getSupabasePublishableKey, supabaseFetch } from '@/lib/supabase/keys';
 
 export async function GET(req: NextRequest) {
 	const url = new URL(req.url);
@@ -7,10 +8,12 @@ export async function GET(req: NextRequest) {
 	const inviteToken = url.searchParams.get('invite') || '';
 	const res = NextResponse.redirect(new URL(redirect, req.url));
 
+	const publishableKey = getSupabasePublishableKey();
 	const supabase = createServerClient(
 		process.env.NEXT_PUBLIC_SUPABASE_URL as string,
-		process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
+		publishableKey,
 		{
+			global: { fetch: supabaseFetch(publishableKey) },
 			cookies: {
 				get(name) {
 					return req.cookies.get(name)?.value;
