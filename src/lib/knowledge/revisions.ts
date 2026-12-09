@@ -431,55 +431,65 @@ export async function reclassifyPublicCorpus(teamId: string): Promise<{
   const admin = createSupabaseAdminClient();
   const files = new Map<string, { fileName: string; text: string }>();
   let updatedChunks = 0;
-  let from = 0;
   const pageSize = 200;
+  const pending: Array<{ id: number; content: string; metadata: Record<string, unknown> }> = [];
+  let from = 0;
 
+  // Read the full public set before updating. Updating visibility while paging
+  // shifts later rows out of the window and leaves textbooks on the kiosk.
   while (true) {
     const { data, error } = await admin
       .from("documents")
       .select("id, content, metadata")
       .eq("metadata->>team_id", teamId)
       .eq("metadata->>visibility_scope", "public")
+      .order("id", { ascending: true })
       .range(from, from + pageSize - 1);
     if (error) throw new Error(error.message);
     if (!data?.length) break;
-
     for (const row of data) {
-      const metadata = (row.metadata ?? {}) as Record<string, unknown>;
-      const path = String(metadata.file_id || metadata.object_path || metadata.objectPath || "");
-      const fileName = String(metadata.file_name || path.split("/").pop() || "fil");
-      const canonical =
-        metadata.index_role === "canonical" &&
-        metadata.doc_intent === "how_to" &&
-        path.includes("/knowledge/");
-      if (canonical) continue;
-
-      const classification = classifyIngest({ objectPath: path, fileName, content: "" });
-      await admin
-        .from("documents")
-        .update({
-          metadata: {
-            ...metadata,
-            visibility_scope: "internal",
-            context: "private",
-            doc_intent: classification.docIntent,
-            index_role: "source_shadow",
-            audience: classification.audience,
-          },
-        })
-        .eq("id", row.id);
-      updatedChunks += 1;
-
-      if (classification.docIntent === "reference") continue;
-      if (!PRIORITY_KIOSK_FILE.test(`${fileName} ${path}`)) continue;
-      const entry = files.get(path || fileName) ?? { fileName, text: "" };
-      const chunk = String(row.content ?? "");
-      if (entry.text.length < 12_000) entry.text = `${entry.text}\n${chunk}`.trim();
-      files.set(path || fileName, entry);
+      pending.push({
+        id: row.id as number,
+        content: String(row.content ?? ""),
+        metadata: (row.metadata ?? {}) as Record<string, unknown>,
+      });
     }
-
     if (data.length < pageSize) break;
     from += pageSize;
+  }
+
+  for (const row of pending) {
+    const metadata = row.metadata;
+    const path = String(metadata.file_id || metadata.object_path || metadata.objectPath || "");
+    const fileName = String(metadata.file_name || path.split("/").pop() || "fil");
+    const canonical =
+      metadata.index_role === "canonical" &&
+      metadata.doc_intent === "how_to" &&
+      path.includes("/knowledge/");
+    if (canonical) continue;
+
+    const classification = classifyIngest({ objectPath: path, fileName, content: "" });
+    const { error: updateError } = await admin
+      .from("documents")
+      .update({
+        metadata: {
+          ...metadata,
+          visibility_scope: "internal",
+          context: "private",
+          doc_intent: classification.docIntent,
+          index_role: "source_shadow",
+          audience: classification.audience,
+        },
+      })
+      .eq("id", row.id);
+    if (updateError) throw new Error(updateError.message);
+    updatedChunks += 1;
+
+    if (classification.docIntent === "reference") continue;
+    if (!PRIORITY_KIOSK_FILE.test(`${fileName} ${path}`)) continue;
+    const entry = files.get(path || fileName) ?? { fileName, text: "" };
+    if (entry.text.length < 12_000) entry.text = `${entry.text}\n${row.content}`.trim();
+    files.set(path || fileName, entry);
   }
 
   let queued = 0;

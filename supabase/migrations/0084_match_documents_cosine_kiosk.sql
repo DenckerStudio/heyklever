@@ -2,7 +2,10 @@
 -- Client search ignores reference material and raw source shadows so textbooks
 -- cannot outrank an approved how-to.
 
-drop function if exists public.match_documents(vector(768), int, jsonb);
+-- Live databases created this as vector (no typmod). Drop both signatures so
+-- CREATE does not leave the inner-product overload in place.
+drop function if exists public.match_documents(vector, integer, jsonb);
+drop function if exists public.match_documents(vector(768), integer, jsonb);
 
 create or replace function public.match_documents (
   query_embedding vector(768),

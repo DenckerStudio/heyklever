@@ -16,7 +16,13 @@ interface MatchDocumentRow {
 }
 
 function snippetFromContent(content: string): string {
-  return content.replace(/\s+/g, " ").trim().slice(0, 280);
+  const frontmatter = content.match(/---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+  const body = frontmatter
+    ? content.slice((frontmatter.index ?? 0) + frontmatter[0].length)
+    : content;
+  const steps = body.match(/##\s*Svar\s*([\s\S]*?)(?=\n##\s|$)/i);
+  const focus = (steps?.[1] || body).replace(/^#+\s+.*$/gm, " ");
+  return focus.replace(/\s+/g, " ").trim().slice(0, 320);
 }
 
 function hitFromRow(

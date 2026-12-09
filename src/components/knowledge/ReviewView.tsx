@@ -267,6 +267,15 @@ function ReviewStudio({ teamId }: { teamId: string }) {
         <Badge variant="outline">Venter</Badge>
       </div>
 
+      {selected.quality_report.source_excerpt ? (
+        <details className="rounded-xl border p-4">
+          <summary className="cursor-pointer text-sm font-medium">Kildetekst</summary>
+          <pre className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">
+            {selected.quality_report.source_excerpt.slice(0, 4000)}
+          </pre>
+        </details>
+      ) : null}
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
         <div className="space-y-3 rounded-xl border p-4">
           <label className="block space-y-1">
