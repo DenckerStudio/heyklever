@@ -67,6 +67,7 @@ export const FileUpload = ({
   };
 
   const uploadToSupabase = async (files: File[]) => {
+    const reviewIds: string[] = [];
     for (const file of files) {
       try {
         // Normalize filename to handle special characters and spaces
@@ -151,6 +152,8 @@ export const FileUpload = ({
               const errorText = await response.text();
               console.error('Ingest request failed:', response.status, errorText);
             } else {
+              const payload = await response.json().catch(() => ({}));
+              if (payload?.needsReview && payload.revisionId) reviewIds.push(String(payload.revisionId));
               console.log('File successfully sent to ingest:', file.name);
             }
           } else {
@@ -163,6 +166,12 @@ export const FileUpload = ({
         console.error(`Failed to upload ${file.name}:`, error);
         throw error;
       }
+    }
+    if (reviewIds[0]) {
+      const target = reviewIds.length === 1
+        ? `/dashboard/knowledge/review?id=${reviewIds[0]}`
+        : "/dashboard/knowledge/review";
+      window.location.assign(target);
     }
   };
 

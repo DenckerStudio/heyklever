@@ -22,6 +22,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MarkdownContent } from "@/components/ui/markdown-content";
+
+function previewMarkdown(markdown: string): string {
+  return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "");
+}
 import { Input } from "@/components/ui/input";
 import { SaveToStorageModal, type SaveOptions } from "./SaveToStorageModal";
 
@@ -41,14 +45,6 @@ export interface DocumentAnnotation {
   text: string;
   createdAt: number;
 }
-
-const outputTypeLabels: Record<string, string> = {
-  "user-manual": "User Manual",
-  documentation: "Documentation",
-  "step-by-step": "Step-by-Step Guide",
-  "blog-post": "Blog Post",
-  custom: "Custom Document",
-};
 
 const POPOVER_WIDTH_COMPACT = 260;
 const POPOVER_EST_HEIGHT = 80;
@@ -138,7 +134,6 @@ function generateAnnotationId() {
 export function DocumentPreview({
   document,
   isGenerating,
-  outputType,
   onApprove,
   onRegenerate,
 }: DocumentPreviewProps) {
@@ -205,7 +200,7 @@ export function DocumentPreview({
     const url = URL.createObjectURL(blob);
     const a = window.document.createElement("a");
     a.href = url;
-    a.download = `${outputType}-${new Date().toISOString().split("T")[0]}.md`;
+    a.download = `utkast-${new Date().toISOString().split("T")[0]}.md`;
     window.document.body.appendChild(a);
     a.click();
     window.document.body.removeChild(a);
@@ -300,10 +295,10 @@ export function DocumentPreview({
         </motion.div>
         <div className="text-center">
           <h3 className="text-lg font-medium text-foreground mb-1">
-            Generating your {outputTypeLabels[outputType] || "document"}...
+            Skriver utkast...
           </h3>
           <p className="text-sm text-muted-foreground">
-            This may take a moment depending on the content size
+            Dette tar et øyeblikk.
           </p>
         </div>
         <div className="flex items-center gap-2 text-muted-foreground">
@@ -324,10 +319,10 @@ export function DocumentPreview({
           </div>
           <div>
             <h3 className="font-medium text-foreground">
-              Generated {outputTypeLabels[outputType] || "Document"}
+              Utkast
             </h3>
             <p className="text-xs text-muted-foreground">
-              Review and edit before approving for AI training
+              Les gjennom teksten før du lagrer den.
             </p>
           </div>
         </div>
@@ -366,7 +361,7 @@ export function DocumentPreview({
             )}
             onMouseUp={handlePreviewMouseUp}
           >
-            <MarkdownContent content={editedDocument} />
+            <MarkdownContent content={previewMarkdown(editedDocument)} />
             {showAddNoteForm && selectionRect && popoverPosition && (
               <AddNotePopover
                 ref={addNoteFormRef}

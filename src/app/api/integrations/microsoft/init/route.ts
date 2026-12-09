@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function POST(req: NextRequest) {
   try {
@@ -29,12 +30,12 @@ export async function POST(req: NextRequest) {
       .eq("user_id", user.id)
       .single();
 
-    if (memberErr || !member || (member.role !== "owner" && member.role !== "admin")) {
+    if (memberErr || !member) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Upsert integration account with config
-    const { error: upsertErr } = await supabase
+    const { error: upsertErr } = await createSupabaseAdminClient()
       .from("integration_accounts")
       .upsert({
         team_id: teamId,

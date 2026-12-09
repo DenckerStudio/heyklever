@@ -16,14 +16,29 @@ interface MatchDocumentRow {
 }
 
 function snippetFromContent(content: string): string {
-  return content.replace(/\s+/g, " ").trim().slice(0, 280);
+  const frontmatter = content.match(/---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+  const body = frontmatter
+    ? content.slice((frontmatter.index ?? 0) + frontmatter[0].length)
+    : content;
+  const steps = body.match(/##\s*Svar\s*([\s\S]*?)(?=\n##\s|$)/i);
+  const focus = (steps?.[1] || body).replace(/^#+\s+.*$/gm, " ");
+  return focus.replace(/\s+/g, " ").trim().slice(0, 320);
 }
 
-function hitFromRow(row: MatchDocumentRow): LiveSearchHit | null {
+function hitFromRow(
+  row: MatchDocumentRow,
+  context: "public" | "private"
+): LiveSearchHit | null {
   const metadata = (row.metadata ?? {}) as Record<string, unknown>;
   const content = String(row.content ?? "");
   const snippet = snippetFromContent(content);
   if (!snippet) return null;
+  if (
+    context === "public" &&
+    (metadata.doc_intent === "reference" || metadata.index_role === "source_shadow")
+  ) {
+    return null;
+  }
   const fileId = metadata.file_id ?? metadata.object_path ?? metadata.objectPath ?? row.id;
   return {
     fileName: String(metadata.file_name || metadata.fileName || "Dokument"),
@@ -75,6 +90,6 @@ export async function searchTeamVectors(input: {
   }
 
   return (Array.isArray(data) ? data : [])
-    .map((row) => hitFromRow(row as MatchDocumentRow))
+    .map((row) => hitFromRow(row as MatchDocumentRow, context))
     .filter((hit): hit is LiveSearchHit => hit !== null);
 }

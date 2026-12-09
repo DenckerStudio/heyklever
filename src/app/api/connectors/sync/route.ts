@@ -48,17 +48,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, results });
   }
 
-  const ctx = await requireTeamContext(req, { admin: true });
+  const ctx = await requireTeamContext(req);
   if (!isTeamContext(ctx)) return ctx;
+  const admin = createSupabaseAdminClient();
 
   if (body.bindingId) {
-    const result = await syncBinding(ctx.supabase, body.bindingId);
+    const result = await syncBinding(admin, body.bindingId);
     return NextResponse.json({ ok: !result.error, result });
   }
   if (body.connectorId) {
-    const result = await syncConnector(ctx.supabase, body.connectorId);
+    const result = await syncConnector(admin, body.connectorId);
     return NextResponse.json({ ok: !result.error, result });
   }
-  const result = await syncTeam(ctx.supabase, ctx.teamId);
+  const result = await syncTeam(admin, ctx.teamId);
   return NextResponse.json({ ok: !result.error, result });
 }

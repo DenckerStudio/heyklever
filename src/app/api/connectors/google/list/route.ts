@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTeamContext, requireTeamContext } from "@/lib/connectors/team-context";
 import { getGoogleAccessToken, listGoogleFolders } from "@/lib/connectors/google";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(req: NextRequest) {
   const ctx = await requireTeamContext(req);
   if (!isTeamContext(ctx)) return ctx;
 
   const folderId = req.nextUrl.searchParams.get("id") || "root";
-  const token = await getGoogleAccessToken(ctx.supabase, ctx.teamId);
+  const token = await getGoogleAccessToken(createSupabaseAdminClient(), ctx.teamId);
   if (!token) {
     return NextResponse.json({ error: "Google Drive is not connected" }, { status: 400 });
   }

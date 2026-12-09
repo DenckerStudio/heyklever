@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTeamContext, requireTeamContext } from "@/lib/connectors/team-context";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isConnectorProvider, type BindingSyncMode, type VisibilityScope } from "@/lib/connectors/types";
 import { syncBinding } from "@/lib/connectors/sync";
 import { getGoogleAccessToken, watchGoogleFolder } from "@/lib/connectors/google";
@@ -19,8 +20,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const ctx = await requireTeamContext(req, { admin: true });
+  const ctx = await requireTeamContext(req);
   if (!isTeamContext(ctx)) return ctx;
+  const admin = createSupabaseAdminClient();
 
   const body = (await req.json()) as {
     connectorId?: string;
@@ -37,7 +39,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "connectorId, externalId and pathLabel are required" }, { status: 400 });
   }
 
-  const { data: connector } = await ctx.supabase
+  const { data: connector } = await admin
     .from("data_connectors")
     .select("id, provider, team_id, status")
     .eq("id", body.connectorId)
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unsupported provider" }, { status: 400 });
   }
 
-  const { data, error } = await ctx.supabase
+  const { data, error } = await admin
     .from("data_connector_bindings")
     .insert({
       connector_id: connector.id,
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
 
   if (connector.provider === "google_drive") {
     try {
-      const token = await getGoogleAccessToken(ctx.supabase, ctx.teamId);
+      const token = await getGoogleAccessToken(admin, ctx.teamId);
       const origin = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin;
       if (token) {
         const watch = await watchGoogleFolder(
@@ -82,7 +84,7 @@ export async function POST(req: NextRequest) {
           data.id
         );
         if (watch) {
-          await ctx.supabase
+          await admin
             .from("data_connector_bindings")
             .update({
               notification_channel_id: watch.id,
@@ -99,7 +101,7 @@ export async function POST(req: NextRequest) {
 
   let sync = null;
   if (body.syncNow !== false) {
-    sync = await syncBinding(ctx.supabase, data.id);
+    sync = await syncBinding(admin, data.id);
   }
 
   return NextResponse.json({ binding: data, sync });

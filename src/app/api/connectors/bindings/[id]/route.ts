@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTeamContext, requireTeamContext } from "@/lib/connectors/team-context";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { syncBinding } from "@/lib/connectors/sync";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const ctx = await requireTeamContext(req, { admin: true });
+  const ctx = await requireTeamContext(req);
   if (!isTeamContext(ctx)) return ctx;
   const { id } = await params;
   const body = (await req.json()) as {
@@ -21,7 +22,7 @@ export async function PATCH(
   if (body.visibilityScope) updates.visibility_scope = body.visibilityScope;
   if (body.pathLabel) updates.path_label = body.pathLabel;
 
-  const { data, error } = await ctx.supabase
+  const { data, error } = await createSupabaseAdminClient()
     .from("data_connector_bindings")
     .update(updates)
     .eq("id", id)
@@ -33,7 +34,7 @@ export async function PATCH(
 
   let sync = null;
   if (body.syncNow) {
-    sync = await syncBinding(ctx.supabase, id);
+    sync = await syncBinding(createSupabaseAdminClient(), id);
   }
 
   return NextResponse.json({ binding: data, sync });
@@ -43,11 +44,11 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const ctx = await requireTeamContext(req, { admin: true });
+  const ctx = await requireTeamContext(req);
   if (!isTeamContext(ctx)) return ctx;
   const { id } = await params;
 
-  const { error } = await ctx.supabase
+  const { error } = await createSupabaseAdminClient()
     .from("data_connector_bindings")
     .delete()
     .eq("id", id)
