@@ -1,38 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useReducedMotion } from "motion/react";
 import { hero } from "@/components/landing/landing-copy";
 import { SlatShutterHero } from "@/components/ui/slat-shutter-hero";
-
-function DocumentFan() {
-  const cards = [
-    { rotate: -18, shift: "-22%" },
-    { rotate: -4, shift: "-4%" },
-    { rotate: 14, shift: "16%" },
-  ];
-
-  return (
-    <div aria-hidden className="relative mx-auto h-44 w-full max-w-md sm:h-52">
-      <div className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-lg bg-indigo-500/20 blur-3xl" />
-      {cards.map((card) => (
-        <div
-          key={card.rotate}
-          className="absolute left-1/2 top-6 w-28 -translate-x-1/2 rounded-xl border border-indigo-950/10 bg-[#f4f5fb] p-3 shadow-[0_18px_40px_rgba(0,0,0,0.35)] sm:w-36"
-          style={{ transform: `translateX(${card.shift}) rotate(${card.rotate}deg)` }}
-        >
-          <div className="h-1.5 w-12 rounded-full bg-indigo-600" />
-          <div className="mt-3 space-y-1.5">
-            <div className="h-1 w-full rounded-full bg-indigo-950/20" />
-            <div className="h-1 w-5/6 rounded-full bg-indigo-950/15" />
-            <div className="h-1 w-full rounded-full bg-indigo-950/10" />
-            <div className="h-1 w-2/3 rounded-full bg-indigo-950/10" />
-          </div>
-        </div>
-      ))}
-      <div className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[4px] border border-white/35 bg-gradient-to-br from-indigo-200 via-violet-400 to-indigo-700 shadow-[0_0_32px_rgba(129,140,248,0.9)]" />
-    </div>
-  );
-}
+import { HERO_FLOW_POSTER, HERO_FLOW_VIDEO } from "@/components/ui/hero-video-cover";
 
 function HeroActions() {
   return (
@@ -102,9 +74,30 @@ export function WorkspaceMock({ compact = false }: { compact?: boolean }) {
 }
 
 function StaticHero() {
+  const reduce = useReducedMotion();
+
   return (
     <section className="relative overflow-hidden px-6 pb-16 pt-28 sm:pt-32">
-      <div className="mx-auto flex max-w-6xl flex-col gap-10">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[#050508] bg-cover bg-center"
+        style={{ backgroundImage: `url("${HERO_FLOW_POSTER}")` }}
+      />
+      {reduce ? null : (
+        <video
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover md:hidden"
+          src={HERO_FLOW_VIDEO}
+          poster={HERO_FLOW_POSTER}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+        />
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050508] via-[#050508]/75 to-[#050508]/25" />
+      <div className="relative mx-auto flex max-w-6xl flex-col gap-10">
         <div className="max-w-3xl">
           <p className="text-xs font-medium uppercase tracking-[0.22em] text-indigo-200/80">{hero.kicker}</p>
           <h1 className="mt-4 text-balance text-[clamp(2.4rem,9vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.04em] text-white">
@@ -118,7 +111,6 @@ function StaticHero() {
             <HeroActions />
           </div>
         </div>
-        <DocumentFan />
         <WorkspaceMock compact />
       </div>
     </section>
@@ -145,7 +137,9 @@ export function ScrollHero() {
       </div>
       <div className="landing-hero-scrub">
         <SlatShutterHero
-          cover="documents"
+          cover="video"
+          coverVideoSrc={HERO_FLOW_VIDEO}
+          coverPosterSrc={HERO_FLOW_POSTER}
           coverTitle={hero.coverTitle}
           revealTitle={hero.revealTitle}
           kicker={hero.kicker}
