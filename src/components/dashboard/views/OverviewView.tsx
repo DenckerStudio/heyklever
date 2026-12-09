@@ -1,33 +1,46 @@
 "use client";
 
-import { DocumentPulseWidget } from "@/components/dashboard/DocumentPulseWidget";
-import { KnowledgeGapsWidget } from "@/components/dashboard/KnowledgeGapsWidget";
-import { SourcesStatusWidget } from "@/components/dashboard/SourcesStatusWidget";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { MessageSquare } from "lucide-react";
 
 export function OverviewView() {
+  const [sources, setSources] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [overviewRes, draftRes] = await Promise.all([
+        fetch("/api/dashboard/knowledge-overview"),
+        fetch("/api/knowledge/revisions?status=pending_review"),
+      ]);
+      const overview = overviewRes.ok ? await overviewRes.json() : null;
+      const draftPayload = draftRes.ok ? await draftRes.json() : null;
+      if (cancelled) return;
+      setSources(typeof overview?.enabledBindings === "number" ? overview.enabledBindings : 0);
+      setDrafts(Array.isArray(draftPayload?.revisions) ? draftPayload.revisions.length : 0);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const sourceLabel = sources === null ? "…" : `${sources} ${sources === 1 ? "kilde" : "kilder"}`;
+  const draftLabel = drafts === null ? "…" : `${drafts} ${drafts === 1 ? "åpent utkast" : "åpne utkast"}`;
+
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Overview</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Source status, recent indexing, and knowledge gaps for this team.
-        </p>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <SourcesStatusWidget />
-        <KnowledgeGapsWidget />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <DocumentPulseWidget />
-        <div className="rounded-lg border bg-card p-4 flex flex-col justify-center items-center min-h-[140px]">
-          <MessageSquare className="h-8 w-8 text-muted-foreground mb-2" />
-          <p className="text-sm text-muted-foreground mb-3">AI Chat</p>
-          <Link href="/dashboard" className="text-sm font-medium text-primary hover:underline">
-            Open Notebook to chat with your knowledge base
+          <Link href="/dashboard/knowledge" className="font-medium text-primary hover:underline">
+            {sourceLabel}
           </Link>
-        </div>
+          {" · "}
+          <Link href="/dashboard/knowledge/review" className="font-medium text-primary hover:underline">
+            {draftLabel}
+          </Link>
+        </p>
       </div>
     </div>
   );

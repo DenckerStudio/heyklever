@@ -30,7 +30,7 @@ export function UsageStats({ usageData }: UsageStatsProps) {
                 <p className="text-xs text-muted-foreground dark:text-neutral-400">
                   To view recommendations,{" "}
                   <Link
-                    href="/dashboard/knowledge/health"
+                    href="/dashboard/analytics?tab=health"
                     className="text-muted-foreground dark:text-blue-400"
                   >
                     click here{" "}

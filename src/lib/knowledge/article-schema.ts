@@ -117,7 +117,7 @@ function parseFrontmatterBlock(block: string): Record<string, unknown> {
 }
 
 function sectionBody(markdown: string, heading: string): string {
-  const pattern = new RegExp(`^##\\s+${heading}\\b[^\\n]*\\n([\\s\\S]*?)(?=^##\\s+|\\s*$)`, "im");
+  const pattern = new RegExp(`(?:^|\\n)##\\s+${heading}\\b[^\\n]*\\n([\\s\\S]*?)(?=\\n##\\s+|$)`, "i");
   const match = markdown.match(pattern);
   return match?.[1]?.trim() ?? "";
 }
@@ -140,6 +140,22 @@ function readVisibility(value: unknown): ArticleVisibility {
   const text = String(value ?? "").trim();
   if (text === "internal" || text === "restricted" || text === "public") return text;
   return "public";
+}
+
+export function coerceArticleMarkdown(raw: string): string {
+  let text = raw.trim();
+  text = text.replace(/^```(?:ya?ml|markdown)?\s*/i, "");
+  text = text.replace(/```\s*$/g, "");
+  text = text.replace(/^ya?ml\s*\n/i, "");
+  text = text.replace(/\n```\s*\n+(?=#)/, "\n---\n\n");
+  if (!text.startsWith("---") && /^title\s*:/m.test(text)) {
+    const heading = text.search(/^#\s+/m);
+    if (heading > 0) {
+      const front = text.slice(0, heading).trim().replace(/```$/g, "").trim();
+      text = `---\n${front}\n---\n\n${text.slice(heading)}`;
+    }
+  }
+  return text.trim();
 }
 
 export function parseArticleMarkdown(markdown: string): ArticleValidation {

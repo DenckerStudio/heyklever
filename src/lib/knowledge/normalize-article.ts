@@ -2,6 +2,7 @@ import { generateText } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { knowledgeNormalizeWebhookUrl } from "@/lib/n8n-urls";
 import {
+  coerceArticleMarkdown,
   parseArticleMarkdown,
   renderArticleMarkdown,
   type ArticleLanguage,
@@ -58,10 +59,15 @@ async function normalizeViaWebhook(input: {
     if (!response.ok) return null;
     const parsed = readMarkdown(await response.json());
     if (!parsed) return null;
-    const validation = parseArticleMarkdown(parsed.markdown);
+    const validation = parseArticleMarkdown(coerceArticleMarkdown(parsed.markdown));
+    if (!validation.article || validation.article.frontmatter.intent !== "how_to") return null;
+    const markdown = renderArticleMarkdown({
+      frontmatter: validation.article.frontmatter,
+      sections: validation.article.sections,
+    });
     return {
-      markdown: parsed.markdown,
-      title: validation.article?.frontmatter.title || parsed.title || input.fileName,
+      markdown,
+      title: validation.article.frontmatter.title || parsed.title || input.fileName,
       executionId: parsed.executionId,
       qualityReport: {
         source: "n8n",
@@ -141,9 +147,11 @@ export async function normalizeKnowledgeArticle(input: {
   instruction?: string;
   currentMarkdown?: string;
   language?: ArticleLanguage;
+  ollamaOnly?: boolean;
 }): Promise<NormalizedArticle | null> {
   const language = input.language === "en" ? "en" : "no";
   const viaWebhook = await normalizeViaWebhook({ ...input, language });
   if (viaWebhook) return viaWebhook;
+  if (input.ollamaOnly) return null;
   return normalizeViaModel({ ...input, language });
 }

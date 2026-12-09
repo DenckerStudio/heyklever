@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DataIngestionPanel } from "@/components/ui/data-ingestion-panel";
 import { FileText, Loader2, RefreshCw } from "lucide-react";
 import { providerLabel, type ConnectorProvider } from "@/lib/connectors/types";
 
@@ -28,21 +27,19 @@ interface ConnectorRun {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  pending: "Queued",
-  indexing: "Indexing",
-  indexed: "Synced",
-  updated: "Updated",
-  skipped: "Unchanged",
-  error: "Error",
-  deleted: "Removed",
+  pending: "I kø",
+  indexing: "Indekserer",
+  indexed: "Synket",
+  updated: "Oppdatert",
+  skipped: "Uendret",
+  error: "Feil",
+  deleted: "Fjernet",
 };
 
 export function LibraryView({ teamId }: { teamId: string }) {
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [runs, setRuns] = useState<ConnectorRun[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showUpload, setShowUpload] = useState(false);
-
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -63,32 +60,21 @@ export function LibraryView({ teamId }: { teamId: string }) {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold">Library</h2>
+          <h2 className="text-lg font-semibold">Indekserte filer</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Everything currently indexed. Updated files replace the previous version.
+            Filer som er synket. Start et utkast herfra. Opplasting skjer under Utkast.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => void load()}>
-            <RefreshCw className="h-4 w-4 mr-1" />
-            Refresh
-          </Button>
-          <Button size="sm" variant={showUpload ? "secondary" : "outline"} onClick={() => setShowUpload((v) => !v)}>
-            Upload file
-          </Button>
-        </div>
+        <Button size="sm" variant="outline" onClick={() => void load()}>
+          <RefreshCw className="h-4 w-4 mr-1" />
+          Oppdater
+        </Button>
       </div>
-
-      {showUpload && (
-        <div className="rounded-xl border bg-muted/20 p-4">
-          <DataIngestionPanel teamId={teamId} onSuccess={() => void load()} />
-        </div>
-      )}
 
       {runs[0] && (
         <p className="text-xs text-muted-foreground">
-          Last sync {new Date(runs[0].started_at).toLocaleString()}: {runs[0].files_added} added, {runs[0].files_updated}{" "}
-          updated, {runs[0].files_failed} failed
+          Siste synk {new Date(runs[0].started_at).toLocaleString()}: {runs[0].files_added} lagt til, {runs[0].files_updated}{" "}
+          oppdatert, {runs[0].files_failed} feilet
           {runs[0].log_summary ? ` — ${runs[0].log_summary}` : ""}
         </p>
       )}
@@ -96,12 +82,12 @@ export function LibraryView({ teamId }: { teamId: string }) {
       {loading ? (
         <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
           <Loader2 className="h-5 w-5 animate-spin" />
-          Loading library…
+          Henter filer…
         </div>
       ) : files.length === 0 ? (
         <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           <FileText className="h-8 w-8 mx-auto mb-2 opacity-50" />
-          <p>No synced files yet. Connect a source or upload a document.</p>
+          <p>Ingen synkede filer ennå. Koble til en kilde, eller start et utkast fra tekst.</p>
         </div>
       ) : (
         <ul className="divide-y rounded-xl border">
@@ -112,7 +98,7 @@ export function LibraryView({ teamId }: { teamId: string }) {
                 <p className="text-xs text-muted-foreground truncate">
                   {file.data_connector_bindings
                     ? `${providerLabel(file.data_connector_bindings.provider)} · ${file.data_connector_bindings.path_label}`
-                    : "Uploaded"}
+                    : "Lastet opp"}
                   {file.last_synced_at ? ` · ${new Date(file.last_synced_at).toLocaleString()}` : ""}
                 </p>
                 {file.last_error && <p className="text-xs text-destructive">{file.last_error}</p>}

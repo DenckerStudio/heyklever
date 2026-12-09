@@ -40,7 +40,7 @@ export function KnowledgeGapsWidget() {
       </div>
       <p className="text-3xl font-semibold">{pending ?? 0}</p>
       <p className="text-sm text-muted-foreground mb-3">open gap{pending === 1 ? "" : "s"}</p>
-      <Link href="/dashboard/knowledge/health" className="text-sm font-medium text-primary hover:underline mt-auto">
+      <Link href="/dashboard/analytics?tab=health" className="text-sm font-medium text-primary hover:underline mt-auto">
         Review inbox
       </Link>
     </div>

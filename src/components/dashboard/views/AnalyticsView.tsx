@@ -34,6 +34,9 @@ export function AnalyticsView() {
     const teamIdFromCookie =
       document.cookie.match(/(?:^|; )team_id=([^;]+)/)?.[1] || "";
     setTeamId(teamIdFromCookie);
+    if (new URLSearchParams(window.location.search).get("tab") === "health") {
+      setActiveTab("recommendations");
+    }
     setLoading(false);
   }, []);
 

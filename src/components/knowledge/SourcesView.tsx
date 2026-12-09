@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FolderPicker } from "./FolderPicker";
+import { LibraryView } from "./LibraryView";
 import { URLMonitorPanel } from "@/components/train-ai/URLMonitorPanel";
 import {
   CheckCircle2,
@@ -62,7 +63,7 @@ export function SourcesView({ teamId }: { teamId: string }) {
       const bind = await bindRes.json();
       const cap = await capRes.json();
       if (!connRes.ok) {
-        setError(conn.error || "Failed to load sources");
+        setError(conn.error || "Kunne ikke hente kilder");
         setConnectors([
           { provider: "google_drive", label: "Google Drive", connected: false, connector: null, account: null },
           { provider: "microsoft", label: "Microsoft 365", connected: false, connector: null, account: null },
@@ -73,7 +74,7 @@ export function SourcesView({ teamId }: { teamId: string }) {
       setBindings(bind.bindings ?? []);
       setCapabilities({ google: Boolean(cap.google), microsoft: Boolean(cap.microsoft) });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load sources");
+      setError(err instanceof Error ? err.message : "Kunne ikke hente kilder");
     } finally {
       setLoading(false);
     }
@@ -146,7 +147,7 @@ export function SourcesView({ teamId }: { teamId: string }) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
         <Loader2 className="h-5 w-5 animate-spin" />
-        Loading sources…
+        Henter kilder…
       </div>
     );
   }
@@ -156,7 +157,7 @@ export function SourcesView({ teamId }: { teamId: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-lg font-semibold">Data sources</h2>
+        <h2 className="text-lg font-semibold">Kilder</h2>
         <p className="text-sm text-muted-foreground mt-1">
           Logg inn med Google eller Microsoft. Alle på teamet kan koble til. Deretter velger du mappen som skal holdes oppdatert.
         </p>
@@ -180,10 +181,10 @@ export function SourcesView({ teamId }: { teamId: string }) {
                     {connected ? (
                       <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 mt-1">
                         <CheckCircle2 className="h-3 w-3" />
-                        Connected{card.account?.email || card.connector?.account_email ? ` as ${card.account?.email || card.connector?.account_email}` : ""}
+                        Koblet til{card.account?.email || card.connector?.account_email ? ` som ${card.account?.email || card.connector?.account_email}` : ""}
                       </span>
                     ) : (
-                      <span className="text-xs text-muted-foreground">Not connected</span>
+                      <span className="text-xs text-muted-foreground">Ikke koblet til</span>
                     )}
                   </div>
                 </div>
@@ -205,15 +206,15 @@ export function SourcesView({ teamId }: { teamId: string }) {
                   <>
                     <Button size="sm" onClick={() => setPicker(card.provider)}>
                       <FolderSync className="h-4 w-4 mr-1" />
-                      Choose folders
+                      Velg mapper
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => void syncNow()}>
                       <RefreshCw className="h-4 w-4 mr-1" />
-                      Sync now
+                      Synk nå
                     </Button>
                     <Button size="sm" variant="ghost" className="text-destructive" onClick={() => void disconnect(card.provider)}>
                       <Unplug className="h-4 w-4 mr-1" />
-                      Disconnect
+                      Koble fra
                     </Button>
                   </>
                 ) : (
@@ -227,7 +228,7 @@ export function SourcesView({ teamId }: { teamId: string }) {
                     className="w-full"
                   >
                     {busyProvider === card.provider ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                    Connect {providerLabel(card.provider)}
+                    Koble til {providerLabel(card.provider)}
                   </Button>
                 )}
               </div>
@@ -240,11 +241,11 @@ export function SourcesView({ teamId }: { teamId: string }) {
         <div className="rounded-xl border bg-card p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-medium">Select folders to keep in sync</h3>
-              <p className="text-sm text-muted-foreground">Updates in this folder replace the previous version automatically.</p>
+              <h3 className="font-medium">Velg mapper som skal holdes oppdatert</h3>
+              <p className="text-sm text-muted-foreground">Oppdateringer i mappen erstatter forrige versjon.</p>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setPicker(null)}>
-              Close
+              Lukk
             </Button>
           </div>
           <FolderPicker
@@ -257,15 +258,15 @@ export function SourcesView({ teamId }: { teamId: string }) {
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="font-medium">Synced folders</h3>
+          <h3 className="font-medium">Synkede mapper</h3>
           {bindings.length > 0 && (
             <Button size="sm" variant="outline" onClick={() => void syncNow()}>
-              Sync all
+              Synk alle
             </Button>
           )}
         </div>
         {bindings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No folders connected yet.</p>
+          <p className="text-sm text-muted-foreground">Ingen mapper er koblet til ennå.</p>
         ) : (
           <ul className="divide-y rounded-xl border">
             {bindings.map((binding) => (
@@ -273,17 +274,17 @@ export function SourcesView({ teamId }: { teamId: string }) {
                 <div className="min-w-0">
                   <p className="text-sm font-medium truncate">{binding.path_label}</p>
                   <p className="text-xs text-muted-foreground">
-                    {providerLabel(binding.provider)} · {binding.enabled ? "Automatic" : "Paused"}
+                    {providerLabel(binding.provider)} · {binding.enabled ? "Automatisk" : "Pause"}
                     {binding.last_synced_at ? ` · ${new Date(binding.last_synced_at).toLocaleString()}` : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <Badge variant="outline">{binding.visibility_scope}</Badge>
                   <Button size="sm" variant="outline" onClick={() => void syncNow(binding.id)}>
-                    Sync
+                    Synk
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => void removeBinding(binding.id)}>
-                    Remove
+                    Fjern
                   </Button>
                 </div>
               </li>
@@ -292,10 +293,12 @@ export function SourcesView({ teamId }: { teamId: string }) {
         )}
       </div>
 
+      <LibraryView teamId={teamId} />
+
       <div className="rounded-xl border bg-card p-5">
-        <h3 className="font-medium mb-1">Watched URLs</h3>
+        <h3 className="font-medium mb-1">Nettadresser</h3>
         <p className="text-sm text-muted-foreground mb-4">
-          Web pages that should stay in the knowledge base when they change.
+          Sider som skal ligge i kunnskapsbasen når de endres.
         </p>
         <URLMonitorPanel teamId={teamId} />
       </div>
