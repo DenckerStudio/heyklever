@@ -11,6 +11,7 @@ interface KioskSolutionsPanelProps {
   hits: KioskSolution[];
   isLoading: boolean;
   isSearching: boolean;
+  emptyMessage?: string;
 }
 
 export function KioskSolutionsPanel({
@@ -18,12 +19,14 @@ export function KioskSolutionsPanel({
   hits,
   isLoading,
   isSearching,
+  emptyMessage,
 }: KioskSolutionsPanelProps) {
   const title = mode === 'popular' ? 'Mest populære løsninger' : 'Funnede løsninger';
   const empty =
-    mode === 'popular'
+    emptyMessage ||
+    (mode === 'popular'
       ? 'Ingen populære løsninger ennå.'
-      : 'Ingen treff i kunnskapsbasen ennå.';
+      : 'Ingen treff i kunnskapsbasen ennå.');
 
   return (
     <aside className="h-full min-h-0 border-t border-white/10 bg-[#080808] lg:border-l lg:border-t-0 overflow-y-auto">

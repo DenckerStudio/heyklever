@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
       teamId,
       language,
       allowedFileIds,
+      clientCode,
     });
 
     return NextResponse.json({ results });
