@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from "next/headers";
 import { deleteIndexedFile } from "@/lib/connectors/replace-index";
+import { queueIngestReview } from "@/lib/knowledge/revisions";
 import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
-import { resolveStorageVisibilityScope } from "@/lib/rag/visibility-scope";
 
 /**
  * Storage Ingest API
@@ -65,11 +65,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'objectPath (or nextcloudFilePath) required' }, { status: 400 });
     }
 
-    const visibilityScope = resolveStorageVisibilityScope({
-      objectPath: isNextcloud ? nextcloudFilePath : objectPath,
-      visibilityScope: requestedVisibilityScope,
+    const sourcePath = isNextcloud ? nextcloudFilePath : objectPath;
+    const review = await queueIngestReview({
+      teamId,
+      objectPath: sourcePath,
+      fileName: fileName || sourcePath.split("/").pop() || "fil",
+      content: typeof content === "string" ? content : "",
+      requestedVisibility: requestedVisibilityScope,
+    }).catch((error: unknown) => {
+      console.warn("knowledge review queue failed:", error);
+      return null;
     });
-    const fileId = isNextcloud ? nextcloudFilePath : objectPath;
+    const visibilityScope = review?.classification.visibilityScope ?? "internal";
+    const fileId = sourcePath;
 
     if (replaceMode && fileId) {
       try {
@@ -106,6 +114,11 @@ export async function POST(req: NextRequest) {
             teamId,
             fileId: objectPath,
             visibilityScope,
+            docIntent: review?.classification.docIntent ?? "how_to",
+            indexRole: review?.classification.indexRole ?? "source_shadow",
+            holdKiosk: review ? !review.classification.canonical : true,
+            aliases: review?.classification.aliases ?? [],
+            articleRevisionId: review?.revision?.id ?? null,
             allowedClientCodes: allowedClientCodes || [],
             content: content || '',
             contentHash: contentHash ?? null,
@@ -133,6 +146,10 @@ export async function POST(req: NextRequest) {
       ok: true,
       path: isNextcloud ? nextcloudFilePath : objectPath,
       message: 'Ingest webhook triggered',
+      needsReview: Boolean(review?.revision),
+      revisionId: review?.revision?.id ?? null,
+      visibilityScope,
+      docIntent: review?.classification.docIntent ?? null,
     });
   } catch (e) {
     console.error('Ingest API error:', e);

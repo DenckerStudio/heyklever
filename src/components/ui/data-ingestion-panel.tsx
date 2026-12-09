@@ -54,6 +54,7 @@ function FileUploadTab({
     
     setUploading(true);
     const newStatus: Record<string, IngestionStatus> = {};
+    const reviewIds: string[] = [];
     
     for (const file of files) {
       newStatus[file.name] = "loading";
@@ -70,7 +71,7 @@ function FileUploadTab({
             fileName: normalizedFileName,
             fileSize: file.size,
             contentType: file.type,
-            scope: 'private',
+            scope: 'public',
           }),
         });
 
@@ -104,7 +105,7 @@ function FileUploadTab({
             }
           }
           
-          await fetch('/api/storage/ingest', {
+          const ingestResponse = await fetch('/api/storage/ingest', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -115,6 +116,10 @@ function FileUploadTab({
               content,
             }),
           });
+          if (ingestResponse.ok) {
+            const payload = await ingestResponse.json().catch(() => ({}));
+            if (payload?.needsReview && payload.revisionId) reviewIds.push(String(payload.revisionId));
+          }
         }
 
         newStatus[file.name] = "success";
@@ -127,6 +132,13 @@ function FileUploadTab({
     }
     
     setUploading(false);
+    if (reviewIds[0]) {
+      const target = reviewIds.length === 1
+        ? `/dashboard/knowledge/review?id=${reviewIds[0]}`
+        : "/dashboard/knowledge/review";
+      window.location.assign(target);
+      return;
+    }
     
     // Clear files after all uploads complete
     setTimeout(() => {

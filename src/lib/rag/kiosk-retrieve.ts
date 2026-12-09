@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { kioskExpandWebhookUrl, kioskRerankWebhookUrl } from "@/lib/n8n-urls";
+import { kioskExpandWebhookUrl, kioskGroundedAnswerWebhookUrl, kioskRerankWebhookUrl } from "@/lib/n8n-urls";
+import { KIOSK_MAX_ANSWER_SOURCES, KIOSK_MIN_COSINE } from "@/lib/rag/kiosk-score";
 import { searchTeamVectors, type LiveSearchHit } from "@/lib/rag/supabase-vector-search";
 
-const MIN_SCORE = 0.72;
 const MAX_HITS = 6;
-const EXPAND_TIMEOUT_MS = 12_000;
+const EXPAND_TIMEOUT_MS = 8_000;
 const RERANK_TIMEOUT_MS = 12_000;
+const GROUNDED_TIMEOUT_MS = 12_000;
 
 interface QueryExpansion {
   keywords: string[];
@@ -102,10 +103,7 @@ async function rerankHits(
       const key = `${fileId ?? fileName}:${snippet.slice(0, 48)}`;
       const original = byKey.get(key);
       if (!original) continue;
-      rememberHit(next, seen, {
-        ...original,
-        score: typeof row.score === "number" ? row.score : original.score,
-      });
+      rememberHit(next, seen, original);
     }
     for (const hit of candidates) rememberHit(next, seen, hit);
     return next.length > 0 ? next : candidates;
@@ -113,6 +111,10 @@ async function rerankHits(
     console.warn("kiosk rerank failed:", error);
     return candidates;
   }
+}
+
+function acceptHit(hit: LiveSearchHit): boolean {
+  return hit.score >= KIOSK_MIN_COSINE;
 }
 
 export async function retrieveKioskSolutions(input: {
@@ -140,43 +142,86 @@ export async function retrieveKioskSolutions(input: {
   const primary = await searchTeamVectors({ ...searchInput, query });
   for (const hit of primary) rememberHit(hits, seen, hit);
 
-  if (!input.retry) {
-    return hits.slice(0, MAX_HITS);
-  }
-
   const expansion = await expandQuery(query, language);
-  const variants = [
-    expansion.keywords.join(" "),
-    ...expansion.altQueries,
-  ]
+  const variants = [expansion.keywords.join(" ")];
+  if (input.retry) variants.push(...expansion.altQueries);
+  for (const variant of variants
     .map((value) => value.replace(/\s+/g, " ").trim())
-    .filter((value) => value.length >= 3 && value.toLowerCase() !== query.toLowerCase());
-
-  for (const variant of variants.slice(0, 3)) {
-    if (hits.some((hit) => hit.score >= MIN_SCORE) && hits.length >= 4) break;
+    .filter((value) => value.length >= 3 && value.toLowerCase() !== query.toLowerCase())
+    .slice(0, input.retry ? 3 : 1)) {
     const extra = await searchTeamVectors({ ...searchInput, query: variant }).catch(
       (error: unknown) => {
-        console.warn("kiosk retry search failed:", error);
+        console.warn("kiosk variant search failed:", error);
         return [] as LiveSearchHit[];
       }
     );
     for (const hit of extra) rememberHit(hits, seen, hit);
   }
 
-  hits.sort((a, b) => b.score - a.score);
-  return rerankHits(query, language, hits.slice(0, MAX_HITS));
+  const gated = hits.filter(acceptHit).sort((a, b) => b.score - a.score);
+  if (gated.length === 0) return [];
+  const reranked = await rerankHits(query, language, gated.slice(0, MAX_HITS));
+  return reranked.filter(acceptHit).slice(0, KIOSK_MAX_ANSWER_SOURCES);
 }
 
 export function formatKioskAnswer(hits: LiveSearchHit[], language: "no" | "en"): string {
-  if (hits.length === 0) {
+  const accepted = hits.filter(acceptHit).slice(0, KIOSK_MAX_ANSWER_SOURCES);
+  if (accepted.length === 0) {
     return language === "en"
       ? "I don't have enough evidence in the indexed documents to answer this."
       : "Jeg finner ikke nok treff i kunnskapsbasen til å svare på det.";
   }
 
-  const lines = hits.slice(0, 4).map((hit) => `• ${hit.fileName}: ${hit.snippet}`);
+  const lines = accepted.map((hit) => `• ${hit.fileName}: ${hit.snippet}`);
   if (language === "en") {
     return `Based on the knowledge base:\n\n${lines.join("\n\n")}`;
   }
   return `Basert på kunnskapsbasen:\n\n${lines.join("\n\n")}`;
+}
+
+function readGroundedAnswer(payload: unknown): { answer: string; refused: boolean } | null {
+  const root = Array.isArray(payload) ? payload[0] : payload;
+  if (!root || typeof root !== "object") return null;
+  const record = root as Record<string, unknown>;
+  const nested =
+    record.json && typeof record.json === "object" ? (record.json as Record<string, unknown>) : record;
+  const answer = String(nested.answer ?? nested.output ?? "").trim();
+  if (!answer) return null;
+  return { answer, refused: nested.refused === true };
+}
+
+export async function synthesizeKioskAnswer(
+  query: string,
+  hits: LiveSearchHit[],
+  language: "no" | "en"
+): Promise<string> {
+  const accepted = hits.filter(acceptHit).slice(0, KIOSK_MAX_ANSWER_SOURCES);
+  if (accepted.length === 0) return formatKioskAnswer([], language);
+
+  try {
+    const response = await fetch(kioskGroundedAnswerWebhookUrl(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query,
+        language,
+        hits: accepted.map((hit) => ({
+          fileName: hit.fileName,
+          snippet: hit.snippet,
+          score: hit.score,
+        })),
+      }),
+      signal: AbortSignal.timeout(GROUNDED_TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (response.ok) {
+      const grounded = readGroundedAnswer(await response.json());
+      if (grounded?.refused) return formatKioskAnswer([], language);
+      if (grounded?.answer) return grounded.answer;
+    }
+  } catch (error) {
+    console.warn("kiosk grounded answer failed:", error);
+  }
+
+  return formatKioskAnswer(accepted, language);
 }

@@ -71,6 +71,24 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "No documents found for this file" }, { status: 404 });
   }
 
+  if (visibilityScope !== "internal") {
+    const blocked = docs.some((doc) => {
+      const meta = (doc.metadata ?? {}) as Record<string, unknown>;
+      const path = String(meta.object_path || meta.objectPath || "");
+      return (
+        !path.includes("/knowledge/") ||
+        meta.doc_intent !== "how_to" ||
+        meta.index_role !== "canonical"
+      );
+    });
+    if (blocked) {
+      return NextResponse.json(
+        { error: "Only an approved how-to in the knowledge folder can be shown on the kiosk." },
+        { status: 400 }
+      );
+    }
+  }
+
   let updateCount = 0;
   for (const doc of docs) {
     const meta = { ...(doc.metadata as Record<string, unknown>) };

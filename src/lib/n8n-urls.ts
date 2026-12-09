@@ -88,3 +88,17 @@ export function kioskExpandWebhookUrl(): string {
 export function kioskRerankWebhookUrl(): string {
   return rewriteN8nWebhookUrl(process.env.N8N_KIOSK_RERANK_WEBHOOK_URL, "/webhook/kiosk-rerank");
 }
+
+export function kioskGroundedAnswerWebhookUrl(): string {
+  return rewriteN8nWebhookUrl(
+    process.env.N8N_KIOSK_GROUNDED_ANSWER_WEBHOOK_URL,
+    "/webhook/kiosk-grounded-answer"
+  );
+}
+
+export function knowledgeNormalizeWebhookUrl(): string {
+  return rewriteN8nWebhookUrl(
+    process.env.N8N_KNOWLEDGE_NORMALIZE_WEBHOOK_URL,
+    "/webhook/knowledge-article-normalize"
+  );
+}

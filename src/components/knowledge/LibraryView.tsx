@@ -10,6 +10,7 @@ import { providerLabel, type ConnectorProvider } from "@/lib/connectors/types";
 interface LibraryFile {
   id: string;
   file_name: string;
+  canonical_file_id?: string | null;
   ingest_status: string;
   last_synced_at: string | null;
   last_error: string | null;
@@ -116,9 +117,35 @@ export function LibraryView({ teamId }: { teamId: string }) {
                 </p>
                 {file.last_error && <p className="text-xs text-destructive">{file.last_error}</p>}
               </div>
-              <Badge variant={file.ingest_status === "error" ? "destructive" : "outline"}>
-                {STATUS_LABEL[file.ingest_status] ?? file.ingest_status}
-              </Badge>
+              <div className="flex items-center gap-2">
+                {file.canonical_file_id && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      void fetch("/api/knowledge/revisions/enqueue", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          sourceFileId: file.canonical_file_id,
+                          fileName: file.file_name,
+                        }),
+                      })
+                        .then((response) => response.json())
+                        .then((data) => {
+                          if (data.revisionId) {
+                            window.location.assign(`/dashboard/knowledge/review?id=${data.revisionId}`);
+                          }
+                        });
+                    }}
+                  >
+                    Forbered for kiosk
+                  </Button>
+                )}
+                <Badge variant={file.ingest_status === "error" ? "destructive" : "outline"}>
+                  {STATUS_LABEL[file.ingest_status] ?? file.ingest_status}
+                </Badge>
+              </div>
             </li>
           ))}
         </ul>

@@ -19,11 +19,20 @@ function snippetFromContent(content: string): string {
   return content.replace(/\s+/g, " ").trim().slice(0, 280);
 }
 
-function hitFromRow(row: MatchDocumentRow): LiveSearchHit | null {
+function hitFromRow(
+  row: MatchDocumentRow,
+  context: "public" | "private"
+): LiveSearchHit | null {
   const metadata = (row.metadata ?? {}) as Record<string, unknown>;
   const content = String(row.content ?? "");
   const snippet = snippetFromContent(content);
   if (!snippet) return null;
+  if (
+    context === "public" &&
+    (metadata.doc_intent === "reference" || metadata.index_role === "source_shadow")
+  ) {
+    return null;
+  }
   const fileId = metadata.file_id ?? metadata.object_path ?? metadata.objectPath ?? row.id;
   return {
     fileName: String(metadata.file_name || metadata.fileName || "Dokument"),
@@ -75,6 +84,6 @@ export async function searchTeamVectors(input: {
   }
 
   return (Array.isArray(data) ? data : [])
-    .map((row) => hitFromRow(row as MatchDocumentRow))
+    .map((row) => hitFromRow(row as MatchDocumentRow, context))
     .filter((hit): hit is LiveSearchHit => hit !== null);
 }

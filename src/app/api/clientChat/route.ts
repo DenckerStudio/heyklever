@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
 import { kleverRagWebhookUrl } from "@/lib/n8n-urls";
 import { kleverRagAnswerIsUsable, parseKleverRagResponse } from "@/lib/rag/parse-klever-rag-response";
-import { formatKioskAnswer, retrieveKioskSolutions } from "@/lib/rag/kiosk-retrieve";
+import { formatKioskAnswer, retrieveKioskSolutions, synthesizeKioskAnswer } from "@/lib/rag/kiosk-retrieve";
 import type { LiveSearchHit } from "@/lib/rag/supabase-vector-search";
 
 export const dynamic = "force-dynamic";
@@ -252,10 +252,10 @@ async function groundedClientAnswer(input: {
       clientCode: input.clientCode || "",
       allowedFileIds: input.allowedFileIds,
       language: input.language,
-      retry: false,
+      retry: true,
     });
     return {
-      answer: formatKioskAnswer(hits, input.language),
+      answer: await synthesizeKioskAnswer(input.message, hits, input.language),
       sources: hits,
       follow_up_suggestions: [],
     };

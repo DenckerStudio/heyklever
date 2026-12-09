@@ -8,6 +8,13 @@ export interface ConnectorIngestPayload {
   bucketId: string;
   fileName: string;
   visibilityScope?: "internal" | "public" | "restricted";
+  canonicalArticle?: boolean;
+  docIntent?: "how_to" | "reference";
+  indexRole?: "canonical" | "source_shadow";
+  holdKiosk?: boolean;
+  content?: string;
+  aliases?: string[];
+  articleRevisionId?: string | null;
   contentHash?: string | null;
   externalFileId?: string;
   sourceConnectorId?: string;
@@ -39,9 +46,15 @@ export async function triggerStorageIngest(payload: ConnectorIngestPayload): Pro
       visibilityScope: resolveStorageVisibilityScope({
         objectPath: payload.objectPath,
         visibilityScope: payload.visibilityScope,
+        canonicalArticle: payload.canonicalArticle,
       }),
+      docIntent: payload.docIntent ?? (payload.canonicalArticle ? "how_to" : "reference"),
+      indexRole: payload.indexRole ?? (payload.canonicalArticle ? "canonical" : "source_shadow"),
+      holdKiosk: payload.holdKiosk ?? !payload.canonicalArticle,
+      aliases: payload.aliases ?? [],
+      articleRevisionId: payload.articleRevisionId ?? null,
       allowedClientCodes: [],
-      content: "",
+      content: payload.content ?? "",
       contentHash: payload.contentHash ?? null,
       externalFileId: payload.externalFileId ?? null,
       sourceConnectorId: payload.sourceConnectorId ?? null,

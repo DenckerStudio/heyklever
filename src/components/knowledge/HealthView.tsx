@@ -15,6 +15,7 @@ import {
   Sparkles,
   XCircle,
 } from "lucide-react";
+import { KIOSK_MIN_COSINE } from "@/lib/rag/kiosk-score";
 
 interface MatchedDocument {
   fileId?: string;
@@ -75,8 +76,8 @@ export function HealthView({ teamId }: { teamId: string }) {
       byDoc.set(key, list);
     }
     const groups = Array.from(byDoc.values()).sort((a, b) => {
-      const aCovered = (mergeGroup(a).metadata_recommendations?.coverage_score ?? 0) >= 0.72;
-      const bCovered = (mergeGroup(b).metadata_recommendations?.coverage_score ?? 0) >= 0.72;
+      const aCovered = (mergeGroup(a).metadata_recommendations?.coverage_score ?? 0) >= KIOSK_MIN_COSINE;
+      const bCovered = (mergeGroup(b).metadata_recommendations?.coverage_score ?? 0) >= KIOSK_MIN_COSINE;
       if (aCovered === bCovered) return 0;
       return aCovered ? 1 : -1;
     });

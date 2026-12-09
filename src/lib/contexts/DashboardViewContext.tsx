@@ -19,7 +19,7 @@ export type DashboardView =
   | 'knowledge'
   | 'welcome';
 
-export type KnowledgeTab = 'sources' | 'library' | 'health' | 'share' | 'create';
+export type KnowledgeTab = 'sources' | 'library' | 'health' | 'share' | 'create' | 'review';
 
 const pathToView: Record<string, DashboardView> = {
   '/dashboard': 'notebook',
@@ -66,6 +66,7 @@ export function viewFromPath(pathname: string): DashboardView {
 }
 
 export function knowledgeTabFromPath(pathname: string): KnowledgeTab {
+  if (pathname.includes('/review')) return 'review';
   if (pathname.includes('/create') || pathname.startsWith('/dashboard/train-ai')) return 'create';
   if (pathname.includes('/library')) return 'library';
   if (pathname.includes('/health')) return 'health';
@@ -85,6 +86,8 @@ export function knowledgeTabToPath(tab: KnowledgeTab): string {
       return '/dashboard/knowledge/share';
     case 'create':
       return '/dashboard/knowledge/create';
+    case 'review':
+      return '/dashboard/knowledge/review';
     default: {
       const _exhaustive: never = tab;
       return _exhaustive;

@@ -1,4 +1,5 @@
 import { searchTeamVectors } from "@/lib/rag/live-vector-search";
+import { KIOSK_MIN_COSINE } from "@/lib/rag/kiosk-score";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export interface MatchedDocument {
@@ -8,7 +9,7 @@ export interface MatchedDocument {
   similarity: number;
 }
 
-const COVERAGE_THRESHOLD = 0.72;
+const COVERAGE_THRESHOLD = KIOSK_MIN_COSINE;
 
 export async function matchExistingDocuments(input: {
   teamId: string;
