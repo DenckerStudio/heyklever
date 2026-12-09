@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
+import { resolveN8nBaseUrl, rewriteN8nWebhookUrl } from "@/lib/n8n-urls";
 
 const GAP_FILLER_WEBHOOK_PATH = "/webhook/aed90087-9f91-4ae0-828a-261cf71a6707";
 
-function gapFillerWebhookUrl(): string | null {
-  const explicit = process.env.N8N_KNOWLEDGE_GAP_FILLER_WEBHOOK_URL?.trim();
-  if (explicit) return explicit;
-  const base = process.env.N8N_BASE_URL?.trim().replace(/\/$/, "");
-  return base ? `${base}${GAP_FILLER_WEBHOOK_PATH}` : null;
+function gapFillerWebhookUrl(): string {
+  return rewriteN8nWebhookUrl(
+    process.env.N8N_KNOWLEDGE_GAP_FILLER_WEBHOOK_URL,
+    GAP_FILLER_WEBHOOK_PATH
+  ) || `${resolveN8nBaseUrl()}${GAP_FILLER_WEBHOOK_PATH}`;
 }
 
 async function triggerGapFillerWebhook(): Promise<void> {

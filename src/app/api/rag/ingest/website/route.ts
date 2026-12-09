@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
+import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
 
 // Simple HTML to text converter
 function htmlToText(html: string): string {
@@ -137,7 +138,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Optionally trigger n8n enrichment webhook
-    const webhookUrl = process.env.N8N_STORAGE_INGEST_WEBHOOK_URL;
+    const webhookUrl = storageIngestWebhookUrl();
     if (webhookUrl) {
       try {
         await fetch(webhookUrl, {

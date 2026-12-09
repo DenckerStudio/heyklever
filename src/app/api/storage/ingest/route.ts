@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from "next/headers";
 import { deleteIndexedFile } from "@/lib/connectors/replace-index";
+import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
 
 /**
  * Storage Ingest API
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
       fileId,
     });
 
-    const webhookUrl = process.env.N8N_STORAGE_INGEST_WEBHOOK_URL || process.env.N8N_INGEST_WEBHOOK_URL;
+    const webhookUrl = storageIngestWebhookUrl();
 
     if (webhookUrl) {
       const n8nPayload = isNextcloud
@@ -95,7 +96,7 @@ export async function POST(req: NextRequest) {
         : {
             fileName,
             objectPath,
-            bucketId: bucketId || 'team-files',
+            bucketId: bucketId || process.env.SUPABASE_STORAGE_BUCKET || "documents",
             teamId,
             fileId: objectPath,
             visibilityScope: visibilityScope || 'internal',

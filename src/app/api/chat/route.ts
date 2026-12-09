@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { kleverRagWebhookUrl } from "@/lib/n8n-urls";
+import { parseKleverRagResponse } from "@/lib/rag/parse-klever-rag-response";
 
 export const dynamic = 'force-dynamic';
 
@@ -68,36 +70,56 @@ export async function POST(req: NextRequest) {
     const resolvedTeamCode = team.team_code || (team.id || '').toString().replace(/-/g, '').substring(0, 8).toUpperCase() || 'unknown';
     const namespace = `team_${resolvedTeamCode}_${contextType}`;
 
-    // Send request to n8n workflow
-    const n8nWebhookUrl = process.env.KLEVERAI_WEBHOOK_URL || 'https://your-n8n-instance.com/webhook/chat';
-    
-    const n8nFormData = new FormData();
-    n8nFormData.append('message', message);
-    n8nFormData.append('teamId', teamId);
-    n8nFormData.append('teamName', team.name);
-    n8nFormData.append('teamCode', resolvedTeamCode);
-    n8nFormData.append('context', contextType);
-    n8nFormData.append('namespace', namespace);
-    n8nFormData.append('sessionId', sessionId || crypto.randomUUID());
-    n8nFormData.append('timestamp', new Date().toISOString());
-    // Team chat: Retrieve both 'internal' and 'public' visibility documents
-    n8nFormData.append('visibilityScope', 'team');
-
-    if (file) {
-      n8nFormData.append('file', file);
-    }
+    const n8nWebhookUrl = kleverRagWebhookUrl();
+    const resolvedSessionId = sessionId || crypto.randomUUID();
+    const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || "documents";
+    const folderId = `${storageBucket}/teams/${teamId}/${contextType}`;
 
     try {
-      // Prepare headers for n8n request
       const n8nHeaders: HeadersInit = {};
       if (streaming) {
         n8nHeaders['Accept'] = 'text/event-stream';
       }
 
+      let n8nBody: BodyInit;
+      if (file) {
+        const n8nFormData = new FormData();
+        n8nFormData.append('query', message);
+        n8nFormData.append('message', message);
+        n8nFormData.append('teamId', teamId);
+        n8nFormData.append('teamName', team.name);
+        n8nFormData.append('teamCode', resolvedTeamCode);
+        n8nFormData.append('context', contextType);
+        n8nFormData.append('folderId', folderId);
+        n8nFormData.append('namespace', namespace);
+        n8nFormData.append('sessionId', resolvedSessionId);
+        n8nFormData.append('conversationId', resolvedSessionId);
+        n8nFormData.append('timestamp', new Date().toISOString());
+        n8nFormData.append('visibilityScope', 'team');
+        n8nFormData.append('file', file);
+        n8nBody = n8nFormData;
+      } else {
+        n8nHeaders['Content-Type'] = 'application/json';
+        n8nBody = JSON.stringify({
+          query: message,
+          message,
+          teamId,
+          teamName: team.name,
+          teamCode: resolvedTeamCode,
+          context: contextType,
+          folderId,
+          namespace,
+          sessionId: resolvedSessionId,
+          conversationId: resolvedSessionId,
+          timestamp: new Date().toISOString(),
+          visibilityScope: 'team',
+        });
+      }
+
       const n8nResponse = await fetch(n8nWebhookUrl, {
         method: 'POST',
         headers: n8nHeaders,
-        body: n8nFormData,
+        body: n8nBody,
       });
 
       if (!n8nResponse.ok) {
@@ -127,25 +149,14 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Non-streaming: parse JSON response
       const n8nData = await n8nResponse.json();
-      
-      // Handle different response formats from KLEVERAI webhook
-      let responseText = "I'm processing your request...";
-      
-      if (Array.isArray(n8nData) && n8nData.length > 0) {
-        // Format: [{ output: "..." }]
-        responseText = n8nData[0].output || n8nData[0].answer || n8nData[0].message || responseText;
-      } else if (n8nData && typeof n8nData === 'object') {
-        // Format: { response: "...", answer: "...", message: "...", or output: "..." }
-        responseText = n8nData.output || n8nData.response || n8nData.answer || n8nData.message || responseText;
-      }
+      const parsed = parseKleverRagResponse(n8nData);
       
       return NextResponse.json({
         response: {
-          answer: responseText,
-          sources: n8nData.sources || (Array.isArray(n8nData) ? n8nData[0]?.sources : undefined),
-          follow_up_suggestions: n8nData.follow_up_suggestions || (Array.isArray(n8nData) ? n8nData[0]?.follow_up_suggestions : undefined),
+          answer: parsed.answer,
+          sources: parsed.sources,
+          follow_up_suggestions: parsed.follow_up_suggestions,
         },
         context: contextType,
         namespace,

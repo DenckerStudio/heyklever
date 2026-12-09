@@ -1,3 +1,4 @@
+import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
 import { deleteIndexedFile } from "./replace-index";
 
 export interface ConnectorIngestPayload {
@@ -19,8 +20,7 @@ export async function triggerStorageIngest(payload: ConnectorIngestPayload): Pro
     await deleteIndexedFile(payload.teamId, fileId);
   }
 
-  const webhookUrl =
-    process.env.N8N_STORAGE_INGEST_WEBHOOK_URL || process.env.N8N_INGEST_WEBHOOK_URL;
+  const webhookUrl = storageIngestWebhookUrl();
   if (!webhookUrl) {
     console.warn("No N8N_STORAGE_INGEST_WEBHOOK_URL configured");
     return;

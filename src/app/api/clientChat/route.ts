@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
+import { kleverRagWebhookUrl } from "@/lib/n8n-urls";
+import { parseKleverRagResponse } from "@/lib/rag/parse-klever-rag-response";
 
 export const dynamic = 'force-dynamic';
 
@@ -68,11 +70,12 @@ export async function POST(req: NextRequest) {
     const resolvedTeamCode = team.team_code || (team.id || '').toString().replace(/-/g, '').substring(0, 8).toUpperCase() || 'unknown';
     const namespace = `team_${resolvedTeamCode}_${contextType}`;
 
-    // Send request to n8n workflow
-    const n8nWebhookUrl = process.env.KLEVERAI_WEBHOOK_URL || 'https://your-n8n-instance.com/webhook/chat';
+    const n8nWebhookUrl = kleverRagWebhookUrl();
+    const sessionId = bodySessionId || req.headers.get('x-session-id') || crypto.randomUUID();
+    const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || "documents";
+    const folderId = `${storageBucket}/teams/${teamId}/${contextType}`;
     
     try {
-      // Prepare headers for n8n request
       const n8nHeaders: HeadersInit = {
         'Content-Type': 'application/json',
       };
@@ -84,18 +87,20 @@ export async function POST(req: NextRequest) {
         method: 'POST',
         headers: n8nHeaders,
         body: JSON.stringify({
+          query: message,
           message,
           teamId,
           teamName: team.name,
           teamCode: resolvedTeamCode,
           context: contextType,
+          folderId,
           namespace,
-          sessionId: bodySessionId || req.headers.get('x-session-id') || crypto.randomUUID(),
+          sessionId,
+          conversationId: sessionId,
           timestamp: new Date().toISOString(),
-          // Client chat: Retrieve 'public' and 'restricted' (if clientCode matches) documents
           visibilityScope: 'client',
-          clientCode: clientCode || null, // Used for filtering restricted documents
-          // Additional settings for language and file access
+          clientCode: clientCode || null,
+          allowedClientCodes: clientCode ? [clientCode] : [],
           language: language || 'no',
           fileAccessMode: resolvedAccess.fileAccessMode,
           allowedFileIds: resolvedAccess.allowedFileIds,
@@ -130,25 +135,14 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Non-streaming: parse JSON response
       const n8nData = await n8nResponse.json();
-      
-      // Handle different response formats from N8N webhook
-      let responseText = "I'm processing your request...";
-      
-      if (Array.isArray(n8nData) && n8nData.length > 0) {
-        // Format: [{ output: "..." }]
-        responseText = n8nData[0].output || n8nData[0].answer || n8nData[0].message || responseText;
-      } else if (n8nData && typeof n8nData === 'object') {
-        // Format: { response: "...", answer: "...", message: "...", or output: "..." }
-        responseText = n8nData.output || n8nData.response || n8nData.answer || n8nData.message || responseText;
-      }
+      const parsed = parseKleverRagResponse(n8nData);
       
       return NextResponse.json({
         response: {
-          answer: responseText,
-          sources: n8nData.sources || (Array.isArray(n8nData) ? n8nData[0]?.sources : undefined),
-          follow_up_suggestions: n8nData.follow_up_suggestions || (Array.isArray(n8nData) ? n8nData[0]?.follow_up_suggestions : undefined),
+          answer: parsed.answer,
+          sources: parsed.sources,
+          follow_up_suggestions: parsed.follow_up_suggestions,
         },
         context: contextType,
         namespace,

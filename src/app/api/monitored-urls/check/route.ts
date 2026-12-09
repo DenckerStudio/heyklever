@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import crypto from "crypto";
+import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
 
 export const dynamic = 'force-dynamic';
 
@@ -130,7 +131,7 @@ async function checkUrl(
       }
 
       // Trigger n8n enrichment if available
-      const webhookUrl = process.env.N8N_STORAGE_INGEST_WEBHOOK_URL;
+      const webhookUrl = storageIngestWebhookUrl();
       if (webhookUrl) {
         try {
           await fetch(webhookUrl, {
