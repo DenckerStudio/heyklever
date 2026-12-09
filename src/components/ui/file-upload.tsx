@@ -123,13 +123,14 @@ export const FileUpload = ({
               }
             }
             
+            const visibilityScope = scope === "private" ? "internal" : "public";
             console.log('Sending file to ingest:', {
               fileName: normalizedFileName,
               originalFileName: file.name,
               contentType: file.type,
               objectPath,
               bucketId,
-              visibilityScope: 'internal',
+              visibilityScope,
               hasContent: content.length > 0
             });
             
@@ -141,9 +142,8 @@ export const FileUpload = ({
                 objectPath,
                 fileName: normalizedFileName,
                 content: content, // Empty for non-text files, will be extracted by n8n
-                // New metadata fields for enhanced chunk filtering
-                visibilityScope: 'internal', // Default to internal (team only)
-                allowedClientCodes: [], // Empty by default
+                visibilityScope,
+                allowedClientCodes: [],
               }),
             });
             

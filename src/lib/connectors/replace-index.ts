@@ -18,9 +18,21 @@ function resolveQdrantUrl(): string {
 export async function deleteIndexedFile(teamId: string, fileId: string): Promise<void> {
   const admin = createSupabaseAdminClient();
 
-  await admin.from("documents").delete().eq("team_id", teamId).filter("metadata->>file_id", "eq", fileId);
-  await admin.from("documents").delete().eq("team_id", teamId).filter("metadata->>objectPath", "eq", fileId);
-  await admin.from("documents").delete().eq("team_id", teamId).filter("metadata->>object_path", "eq", fileId);
+  await admin
+    .from("documents")
+    .delete()
+    .filter("metadata->>team_id", "eq", teamId)
+    .filter("metadata->>file_id", "eq", fileId);
+  await admin
+    .from("documents")
+    .delete()
+    .filter("metadata->>team_id", "eq", teamId)
+    .filter("metadata->>objectPath", "eq", fileId);
+  await admin
+    .from("documents")
+    .delete()
+    .filter("metadata->>team_id", "eq", teamId)
+    .filter("metadata->>object_path", "eq", fileId);
 
   if (process.env.USE_QDRANT === "false") return;
 

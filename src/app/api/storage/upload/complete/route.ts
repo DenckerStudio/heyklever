@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from "next/headers";
 import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
+import { resolveStorageVisibilityScope } from "@/lib/rag/visibility-scope";
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,6 +32,10 @@ export async function POST(req: NextRequest) {
         contentType: contentType || 'application/octet-stream',
         context: scope || 'private',
         teamId,
+        visibilityScope: resolveStorageVisibilityScope({
+          objectPath,
+          visibilityScope: scope === "private" ? "internal" : "public",
+        }),
       };
 
       // Fire and forget - don't wait for response

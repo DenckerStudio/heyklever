@@ -1,4 +1,5 @@
 import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
+import { resolveStorageVisibilityScope } from "@/lib/rag/visibility-scope";
 import { deleteIndexedFile } from "./replace-index";
 
 export interface ConnectorIngestPayload {
@@ -35,7 +36,10 @@ export async function triggerStorageIngest(payload: ConnectorIngestPayload): Pro
       bucketId: payload.bucketId,
       teamId: payload.teamId,
       fileId,
-      visibilityScope: payload.visibilityScope || "internal",
+      visibilityScope: resolveStorageVisibilityScope({
+        objectPath: payload.objectPath,
+        visibilityScope: payload.visibilityScope,
+      }),
       allowedClientCodes: [],
       content: "",
       contentHash: payload.contentHash ?? null,
