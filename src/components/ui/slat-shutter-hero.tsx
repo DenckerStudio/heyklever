@@ -13,12 +13,15 @@ import {
   type MotionValue,
 } from "motion/react";
 import { cn } from "@/lib/utils";
+import { HeroCoverSlice, HeroDocumentCover, useLiveHeroCover } from "@/components/ui/hero-document-cover";
 
 const ease = cubicBezier(0.42, 0, 0, 1);
 
 export interface SlatShutterHeroProps {
-  /** Image shown first, cut into vertical slats */
-  coverSrc: string;
+  /** Image shown first, cut into vertical slats. Omit when `cover` is `documents`. */
+  coverSrc?: string;
+  /** Live cover drawn into the slats. `documents` is a scroll-driven 3D source stack. */
+  cover?: "image" | "documents";
   /** Image revealed behind the slats when no reveal content is passed */
   revealSrc?: string;
   /** Custom scene revealed behind the slats */
@@ -45,11 +48,13 @@ function Slat({
   count,
   progress,
   src,
+  documents,
 }: {
   index: number;
   count: number;
   progress: MotionValue<number>;
-  src: string;
+  src?: string;
+  documents?: boolean;
 }) {
   const mid = (count - 1) / 2;
   const order = Math.abs(index - mid) / Math.max(mid, 1);
@@ -64,14 +69,18 @@ function Slat({
       className="relative h-full overflow-hidden will-change-transform"
       style={{ y, width: `calc(${100 / count}% + 1px)`, marginRight: "-1px" }}
     >
-      <div
-        className="absolute inset-y-0 bg-cover bg-center"
-        style={{
-          backgroundImage: `url("${src}")`,
-          width: `${count * 100}%`,
-          left: `${-index * 100}%`,
-        }}
-      />
+      {documents ? (
+        <HeroCoverSlice index={index} count={count} />
+      ) : (
+        <div
+          className="absolute inset-y-0 bg-cover bg-center"
+          style={{
+            backgroundImage: src ? `url("${src}")` : undefined,
+            width: `${count * 100}%`,
+            left: `${-index * 100}%`,
+          }}
+        />
+      )}
     </motion.div>
   );
 }
@@ -147,6 +156,7 @@ function HeroCopy({
 
 export function SlatShutterHero({
   coverSrc,
+  cover = "image",
   revealSrc,
   revealContent,
   coverTitle,
@@ -160,6 +170,8 @@ export function SlatShutterHero({
 }: SlatShutterHeroProps) {
   const ref = React.useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
+  const liveDocuments = useLiveHeroCover();
+  const documents = cover === "documents";
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ["start start", "end end"],
@@ -170,7 +182,7 @@ export function SlatShutterHero({
   useMotionValueEvent(scrollYProgress, "change", (v) => setRevealed(v > 0.42));
 
   const revealScale = useTransform(progress, [0.1, 0.85], [1.08, 1], { ease });
-  const shade = useTransform(progress, [0, 0.5], [0.55, 0.18]);
+  const shade = useTransform(progress, [0, 0.5], documents ? [0.2, 0.08] : [0.55, 0.18]);
 
   const scene = revealContent ?? (
     <div
@@ -201,11 +213,20 @@ export function SlatShutterHero({
           {scene}
         </motion.div>
 
-        <div className="absolute inset-0 flex">
-          {Array.from({ length: slats }).map((_, i) => (
-            <Slat key={i} index={i} count={slats} progress={progress} src={coverSrc} />
-          ))}
-        </div>
+        <HeroDocumentCover progress={progress} active={documents && liveDocuments}>
+          <div className="absolute inset-0 flex">
+            {Array.from({ length: slats }).map((_, i) => (
+              <Slat
+                key={i}
+                index={i}
+                count={slats}
+                progress={progress}
+                src={coverSrc}
+                documents={documents}
+              />
+            ))}
+          </div>
+        </HeroDocumentCover>
 
         <motion.div className="pointer-events-none absolute inset-0 bg-black" style={{ opacity: shade }} />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[#050508] via-[#050508]/70 to-transparent" />

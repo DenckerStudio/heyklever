@@ -4,34 +4,35 @@ import Link from "next/link";
 import { hero } from "@/components/landing/landing-copy";
 import { SlatShutterHero } from "@/components/ui/slat-shutter-hero";
 
-const coverSvg = encodeURIComponent(`
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
-  <defs>
-    <radialGradient id="a" cx="22%" cy="18%" r="55%">
-      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.95"/>
-      <stop offset="55%" stop-color="#312e81" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#050508" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="b" cx="82%" cy="72%" r="48%">
-      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.7"/>
-      <stop offset="100%" stop-color="#050508" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="c" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b1020"/>
-      <stop offset="100%" stop-color="#050508"/>
-    </linearGradient>
-  </defs>
-  <rect width="1600" height="900" fill="url(#c)"/>
-  <rect width="1600" height="900" fill="url(#a)"/>
-  <rect width="1600" height="900" fill="url(#b)"/>
-  <g fill="none" stroke="#a5b4fc" stroke-opacity="0.35" stroke-width="1.2">
-    <path d="M120 640 C 360 420, 620 760, 900 520 S 1280 280, 1500 460"/>
-    <circle cx="800" cy="430" r="180"/>
-  </g>
-</svg>
-`);
+function DocumentFan() {
+  const cards = [
+    { rotate: -18, shift: "-22%" },
+    { rotate: -4, shift: "-4%" },
+    { rotate: 14, shift: "16%" },
+  ];
 
-const COVER_SRC = `data:image/svg+xml;charset=utf-8,${coverSvg}`;
+  return (
+    <div aria-hidden className="relative mx-auto h-44 w-full max-w-md sm:h-52">
+      <div className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-500/25 blur-3xl" />
+      {cards.map((card) => (
+        <div
+          key={card.rotate}
+          className="absolute left-1/2 top-6 w-28 -translate-x-1/2 rounded-xl border border-indigo-950/10 bg-[#f4f5fb] p-3 shadow-[0_18px_40px_rgba(0,0,0,0.35)] sm:w-36"
+          style={{ transform: `translateX(${card.shift}) rotate(${card.rotate}deg)` }}
+        >
+          <div className="h-1.5 w-12 rounded-full bg-indigo-600" />
+          <div className="mt-3 space-y-1.5">
+            <div className="h-1 w-full rounded-full bg-indigo-950/20" />
+            <div className="h-1 w-5/6 rounded-full bg-indigo-950/15" />
+            <div className="h-1 w-full rounded-full bg-indigo-950/10" />
+            <div className="h-1 w-2/3 rounded-full bg-indigo-950/10" />
+          </div>
+        </div>
+      ))}
+      <div className="absolute left-1/2 top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-400 shadow-[0_0_28px_rgba(129,140,248,0.95)]" />
+    </div>
+  );
+}
 
 function HeroActions() {
   return (
@@ -117,6 +118,7 @@ function StaticHero() {
             <HeroActions />
           </div>
         </div>
+        <DocumentFan />
         <WorkspaceMock compact />
       </div>
     </section>
@@ -143,7 +145,7 @@ export function ScrollHero() {
       </div>
       <div className="landing-hero-scrub">
         <SlatShutterHero
-          coverSrc={COVER_SRC}
+          cover="documents"
           coverTitle={hero.coverTitle}
           revealTitle={hero.revealTitle}
           kicker={hero.kicker}
