@@ -19,7 +19,7 @@ export type DashboardView =
   | 'knowledge'
   | 'welcome';
 
-export type KnowledgeTab = 'sources' | 'library' | 'health' | 'share' | 'create' | 'review';
+export type KnowledgeTab = 'sources' | 'review' | 'share';
 
 const pathToView: Record<string, DashboardView> = {
   '/dashboard': 'notebook',
@@ -50,7 +50,7 @@ const viewToPath: Record<DashboardView, string> = {
   'public-docs': '/dashboard/public-docs',
   'features': '/dashboard/features',
   'chat': '/dashboard/chat',
-  'train-ai': '/dashboard/knowledge/create',
+  'train-ai': '/dashboard/knowledge/review',
   'knowledge': '/dashboard/knowledge',
   'welcome': '/dashboard/welcome',
 };
@@ -66,10 +66,13 @@ export function viewFromPath(pathname: string): DashboardView {
 }
 
 export function knowledgeTabFromPath(pathname: string): KnowledgeTab {
-  if (pathname.includes('/review')) return 'review';
-  if (pathname.includes('/create') || pathname.startsWith('/dashboard/train-ai')) return 'create';
-  if (pathname.includes('/library')) return 'library';
-  if (pathname.includes('/health')) return 'health';
+  if (
+    pathname.includes('/review') ||
+    pathname.includes('/create') ||
+    pathname.startsWith('/dashboard/train-ai')
+  ) {
+    return 'review';
+  }
   if (pathname.includes('/share') || pathname.includes('/client-url')) return 'share';
   return 'sources';
 }
@@ -78,14 +81,8 @@ export function knowledgeTabToPath(tab: KnowledgeTab): string {
   switch (tab) {
     case 'sources':
       return '/dashboard/knowledge';
-    case 'library':
-      return '/dashboard/knowledge/library';
-    case 'health':
-      return '/dashboard/knowledge/health';
     case 'share':
       return '/dashboard/knowledge/share';
-    case 'create':
-      return '/dashboard/knowledge/create';
     case 'review':
       return '/dashboard/knowledge/review';
     default: {

@@ -3,8 +3,8 @@ import { getServerUser } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: "Share | Klever",
-  description: "Public Client URLs that answer from your knowledge base.",
+  title: "Del | Klever",
+  description: "Klient-URL-er som svarer fra kunnskapsbasen.",
 };
 
 export default async function KnowledgeSharePage() {

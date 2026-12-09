@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { triggerStorageIngest } from "@/lib/connectors/ingest";
 import {
@@ -6,6 +6,7 @@ import {
   knowledgeObjectPath,
   parseArticleMarkdown,
   PRIORITY_KIOSK_FILE,
+  renderArticleMarkdown,
   stubArticle,
   type IngestClassification,
 } from "@/lib/knowledge/article-schema";
@@ -181,6 +182,98 @@ export async function queueIngestReview(input: {
     extractedText: input.content,
   });
   return { classification, revision };
+}
+
+const UNREAD_PDF_NOTE = "Vi har ikke lest PDF-en ennå.";
+
+export async function createMemberDraft(input: {
+  teamId: string;
+  fileName: string;
+  extractedText: string;
+}): Promise<KnowledgeRevision> {
+  const fileName = input.fileName.trim() || "utkast.md";
+  const extractedText = input.extractedText.trim();
+  const isPdf = fileName.toLowerCase().endsWith(".pdf");
+  const sourceFileId = `drafts/${randomUUID()}/${fileName}`;
+
+  if (!extractedText) {
+    if (!isPdf) {
+      throw new Error("Lim inn tekst, eller last opp en txt- eller md-fil.");
+    }
+    const title = fileName.replace(/\.[^.]+$/, "") || "Utkast";
+    const markdown = renderArticleMarkdown({
+      frontmatter: {
+        title,
+        intent: "how_to",
+        audience: "kiosk",
+        systems: [],
+        aliases: [],
+        language: "no",
+        visibility: "internal",
+      },
+      sections: {
+        gjelder: UNREAD_PDF_NOTE,
+        svar: UNREAD_PDF_NOTE,
+        ikkeDette: "Ikke publiser dette før teksten er lest.",
+        kilder: fileName,
+      },
+    });
+    const classification = classifyIngest({
+      objectPath: sourceFileId,
+      fileName,
+      content: "",
+    });
+    return upsertPendingRevision({
+      teamId: input.teamId,
+      sourceFileId,
+      sourceFileName: fileName,
+      markdown,
+      title,
+      classification: {
+        ...classification,
+        needsNormalization: true,
+        qualityIssues: [...new Set(["needs_ocr", ...classification.qualityIssues])],
+      },
+      extractedText: "",
+      force: true,
+    });
+  }
+
+  const normalized = await normalizeKnowledgeArticle({
+    teamId: input.teamId,
+    objectPath: sourceFileId,
+    fileName,
+    extractedText,
+    ollamaOnly: true,
+  });
+  if (!normalized) {
+    throw new Error("Ollama svarte ikke. Prøv igjen.");
+  }
+  const validation = parseArticleMarkdown(normalized.markdown);
+  if (!validation.ok || !validation.article || validation.article.frontmatter.intent !== "how_to") {
+    throw new Error("Ollama svarte ikke med en artikkel. Prøv igjen.");
+  }
+
+  const classification = classifyIngest({
+    objectPath: sourceFileId,
+    fileName,
+    content: normalized.markdown,
+  });
+  return upsertPendingRevision({
+    teamId: input.teamId,
+    sourceFileId,
+    sourceFileName: fileName,
+    markdown: normalized.markdown,
+    title: validation.article.frontmatter.title,
+    classification: {
+      ...classification,
+      needsNormalization: true,
+      qualityIssues: validation.ok ? classification.qualityIssues : validation.errors,
+    },
+    extractedText,
+    executionId: normalized.executionId,
+    force: true,
+  });
 }
 
 export async function listRevisions(
@@ -383,7 +476,10 @@ export async function regenerateRevision(input: {
   if (!current || current.status !== "pending_review") {
     throw new Error("Utkastet er ikke åpent.");
   }
-  const excerpt = String(current.quality_report?.source_excerpt ?? "");
+  const excerpt = String(current.quality_report?.source_excerpt ?? "").trim();
+  if (!excerpt) {
+    throw new Error("Vi har ikke lest PDF-en ennå.");
+  }
   const currentMarkdown = input.markdown ?? current.proposed_markdown;
   const normalized = await normalizeKnowledgeArticle({
     teamId: input.teamId,
@@ -393,9 +489,10 @@ export async function regenerateRevision(input: {
     instruction: input.instruction,
     currentMarkdown,
     language: "no",
+    ollamaOnly: true,
   });
   if (!normalized) {
-    throw new Error("AI fikk ikke skrevet utkastet. Du kan redigere teksten selv og prøve igjen.");
+    throw new Error("Ollama svarte ikke. Prøv igjen.");
   }
   const classification = classifyIngest({
     objectPath: current.source_file_id,

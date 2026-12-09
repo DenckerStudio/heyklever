@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildEmbeddingText,
   classifyIngest,
+  coerceArticleMarkdown,
   parseArticleMarkdown,
   splitArticleSections,
 } from "./article-schema.ts";
@@ -41,6 +42,7 @@ test("parses a canonical how-to", () => {
   assert.equal(parsed.article?.frontmatter.title, "Wi-Fi for gjester");
   assert.equal(parsed.article?.frontmatter.aliases[0], "gjestenett");
   assert.match(parsed.article?.sections.svar ?? "", /Viken-Gjest/);
+  assert.match(parsed.article?.sections.svar ?? "", /Registrer enheten/);
 });
 
 test("holds raw uploads out of the kiosk and accepts a finished article", () => {
@@ -76,6 +78,40 @@ test("embedding text includes title and aliases, and sections stay short", () =>
   const chunks = splitArticleSections(ARTICLE, 500);
   assert.ok(chunks.length >= 2);
   assert.ok(chunks.every((chunk) => chunk.length <= 500));
+});
+
+test("repairs an Ollama article that opens with a yaml label instead of frontmatter fences", () => {
+  const raw = `yaml
+title: Hvordan tilkoble deg til gjestewifinet
+intent: how_to
+audience: kiosk
+systems: 
+- wifi
+aliases: 
+  - Gjest
+language: no
+visibility: public
+\`\`\`
+
+# Hvordan tilkoble deg til gjestewifinet
+
+## Gjelder
+Gjesten skal på wifi.
+
+## Svar
+1. Glem det gamle nettet.
+2. Velg Gjest.
+
+## Ikke dette
+- Ikke hjemmenettet.
+
+## Kilder
+wifi.md`;
+  const parsed = parseArticleMarkdown(coerceArticleMarkdown(raw));
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.article?.frontmatter.title, "Hvordan tilkoble deg til gjestewifinet");
+  assert.match(parsed.article?.sections.svar ?? "", /Velg Gjest/);
+  assert.match(parsed.article?.sections.svar ?? "", /Glem det gamle nettet/);
 });
 
 test("kiosk score gate is cosine similarity, not the old inner-product cutoff", () => {

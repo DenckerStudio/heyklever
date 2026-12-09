@@ -533,7 +533,7 @@ export function KnowledgeBaseView({
                   <div>
                     <h3 className="text-base font-semibold">Add knowledge</h3>
                     <p className="text-xs text-muted-foreground">
-                      Connect a drive or upload files from the Knowledge library — sources stay in sync automatically.
+                      Koble til en disk under Kilder, eller start et utkast fra tekst.
                     </p>
                   </div>
                 </div>
@@ -542,7 +542,7 @@ export function KnowledgeBaseView({
                     <Link href="/dashboard/knowledge">Connect a source</Link>
                   </Button>
                   <Button asChild size="sm" variant="outline">
-                    <Link href="/dashboard/knowledge/library">Upload a file</Link>
+                    <Link href="/dashboard/knowledge/review">Nytt utkast</Link>
                   </Button>
                 </div>
               </div>

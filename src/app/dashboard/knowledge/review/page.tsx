@@ -3,7 +3,7 @@ import { getServerUser } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: "Review articles | Klever",
+  title: "Utkast | Klever",
 };
 
 export default async function KnowledgeReviewPage() {

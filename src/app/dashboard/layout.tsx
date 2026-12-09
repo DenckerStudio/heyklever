@@ -94,8 +94,8 @@ const viewTitleMap: Record<DashboardView, string> = {
   'public-docs': 'Docs',
   'features': 'Features',
   'chat': 'Chat',
-  'train-ai': 'Knowledge',
-  'knowledge': 'Knowledge',
+  'train-ai': 'Kunnskap',
+  'knowledge': 'Kunnskap',
   'welcome': 'Welcome',
 };
 
@@ -167,7 +167,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 		{
 			label: "Knowledge",
 			links: [
-				navItem("Knowledge", "knowledge", AnimatedBrainIcon),
+				navItem("Kunnskap", "knowledge", AnimatedBrainIcon),
 			],
 		},
 		{

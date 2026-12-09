@@ -43,26 +43,40 @@ export async function deleteIndexedFile(teamId: string, fileId: string): Promise
       checkCompatibility: false,
     });
     const collection = process.env.QDRANT_COLLECTION_NAME || DEFAULT_COLLECTION;
-    await client.delete(collection, {
-      wait: false,
-      filter: {
-        should: [
-          {
-            must: [
-              { key: "team_id", match: { value: teamId } },
-              { key: "file_id", match: { value: fileId } },
-            ],
-          },
-          {
-            must: [
-              { key: "team_id", match: { value: teamId } },
-              { key: "metadata.file_id", match: { value: fileId } },
-            ],
-          },
-        ],
-      },
-    });
+    const deletion = client
+      .delete(collection, {
+        wait: false,
+        filter: {
+          should: [
+            {
+              must: [
+                { key: "team_id", match: { value: teamId } },
+                { key: "file_id", match: { value: fileId } },
+              ],
+            },
+            {
+              must: [
+                { key: "team_id", match: { value: teamId } },
+                { key: "metadata.file_id", match: { value: fileId } },
+              ],
+            },
+          ],
+        },
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "";
+        if (!/timed out|timeout|ETIMEDOUT|aborted/i.test(message)) {
+          console.warn("Qdrant delete for replace-index failed:", message || "unknown");
+        }
+      });
+    await Promise.race([
+      deletion,
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
   } catch (error) {
-    console.warn("Qdrant delete for replace-index failed:", error);
+    const message = error instanceof Error ? error.message : "";
+    if (!/timed out|timeout|ETIMEDOUT|aborted/i.test(message)) {
+      console.warn("Qdrant delete for replace-index failed:", message || "unknown");
+    }
   }
 }

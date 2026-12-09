@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   type ArticleSections,
 } from "@/lib/knowledge/article-schema";
 import { Check, Loader2, Sparkles, X } from "lucide-react";
+import { NewDraftForm } from "./NewDraftForm";
 
 interface Revision {
   id: string;
@@ -79,10 +80,14 @@ function ReviewStudio({ teamId }: { teamId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showDraft, setShowDraft] = useState(false);
 
+  const loadToken = useRef(0);
   const load = useCallback(async () => {
+    const token = ++loadToken.current;
     const response = await fetch("/api/knowledge/revisions?status=pending_review");
     const data = await response.json();
+    if (token !== loadToken.current) return;
     if (!response.ok) {
       setError(data.error || "Kunne ikke hente utkast");
       setRevisions([]);
@@ -96,6 +101,14 @@ function ReviewStudio({ teamId }: { teamId: string }) {
   useEffect(() => {
     void load();
   }, [load, teamId]);
+
+  const reloadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedId || revisions.some((revision) => revision.id === selectedId)) return;
+    if (reloadedFor.current === selectedId) return;
+    reloadedFor.current = selectedId;
+    void load();
+  }, [selectedId, revisions, load]);
 
   const selected = revisions.find((revision) => revision.id === selectedId) ?? null;
 
@@ -141,14 +154,14 @@ function ReviewStudio({ teamId }: { teamId: string }) {
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "AI svarte ikke");
+      if (!response.ok) throw new Error(data.error || "Ollama svarte ikke. Prøv igjen.");
       applyRevision(data.revision);
       setSelection("");
       setInstruction("");
       setMessage("Utkastet er oppdatert. Les stegene før du publiserer.");
     } catch (cause) {
       setMessage(null);
-      setError(cause instanceof Error ? cause.message : "AI svarte ikke");
+      setError(cause instanceof Error ? cause.message : "Ollama svarte ikke. Prøv igjen.");
     } finally {
       setBusy(null);
     }
@@ -156,6 +169,10 @@ function ReviewStudio({ teamId }: { teamId: string }) {
 
   const publish = async () => {
     if (!selected) return;
+    if (sections.svar.includes("Vi har ikke lest PDF-en ennå")) {
+      setError("Vi har ikke lest PDF-en ennå. Fyll inn stegene, eller avslå utkastet.");
+      return;
+    }
     setBusy("publish");
     setError(null);
     try {
@@ -209,16 +226,22 @@ function ReviewStudio({ teamId }: { teamId: string }) {
   if (!selected) {
     return (
       <div className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold">Gjennomgå artikler</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Filer som ikke er klare for kiosken ligger her. Ingenting publiseres før du godkjenner.
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Utkast</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              Ollama skriver artikkelen. Du publiserer, endrer, skriver på nytt eller avslår.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant={showDraft ? "secondary" : "default"} onClick={() => setShowDraft((open) => !open)}>
+            Nytt utkast
+          </Button>
         </div>
+        {showDraft && <NewDraftForm />}
         {error && <p className="text-sm text-destructive">{error}</p>}
         {revisions.length === 0 ? (
           <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-            Ingen utkast venter. Last opp en fil, så skriver AI et forslag når det trengs.
+            Ingen utkast venter. Start et nytt utkast, så skriver Ollama et forslag.
           </div>
         ) : (
           <ul className="divide-y rounded-xl border">
@@ -248,6 +271,8 @@ function ReviewStudio({ teamId }: { teamId: string }) {
     );
   }
 
+  const canRewrite = Boolean(selected.quality_report.source_excerpt?.trim());
+
   return (
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
@@ -267,6 +292,12 @@ function ReviewStudio({ teamId }: { teamId: string }) {
         <Badge variant="outline">Venter</Badge>
       </div>
 
+      {!canRewrite ? (
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+          Vi har ikke lest PDF-en ennå. Skriv på nytt blir tilgjengelig når teksten finnes.
+        </p>
+      ) : null}
+
       {selected.quality_report.source_excerpt ? (
         <details className="rounded-xl border p-4">
           <summary className="cursor-pointer text-sm font-medium">Kildetekst</summary>
@@ -276,8 +307,7 @@ function ReviewStudio({ teamId }: { teamId: string }) {
         </details>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
-        <div className="space-y-3 rounded-xl border p-4">
+      <div className="space-y-3 rounded-xl border p-4">
           <label className="block space-y-1">
             <span className="text-xs font-medium text-muted-foreground">Tittel</span>
             <Input value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -324,27 +354,13 @@ function ReviewStudio({ teamId }: { teamId: string }) {
               onChange={(event) => setSections({ ...sections, kilder: event.target.value })}
             />
           </label>
-        </div>
-        <aside className="rounded-xl border bg-muted/20 p-4 space-y-3 h-fit">
-          <p className="text-sm font-medium">Hva kiosken skal si</p>
-          <ol className="list-decimal pl-4 text-sm space-y-1 text-muted-foreground">
-            {sections.svar
-              .split("\n")
-              .map((line) => line.replace(/^\d+\.\s*/, "").trim())
-              .filter(Boolean)
-              .slice(0, 6)
-              .map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-          </ol>
-        </aside>
       </div>
 
       <div className="rounded-xl border p-3 space-y-3">
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" className="gap-2" disabled={busy !== null} onClick={() => void rewrite("Skriv et kort utkast fra kilden.")}>
+          <Button type="button" size="sm" className="gap-2" disabled={busy !== null || !canRewrite} onClick={() => void rewrite("Skriv et kort utkast fra kilden.")}>
             {busy === "ai" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            Skriv med AI
+            Skriv på nytt
           </Button>
           {QUICK_EDITS.map((action) => (
             <Button
@@ -352,7 +368,7 @@ function ReviewStudio({ teamId }: { teamId: string }) {
               type="button"
               size="sm"
               variant="outline"
-              disabled={busy !== null}
+              disabled={busy !== null || !canRewrite}
               onClick={() => void rewrite(action.label)}
             >
               {action.label}
@@ -371,7 +387,7 @@ function ReviewStudio({ teamId }: { teamId: string }) {
           <Button
             type="button"
             variant="secondary"
-            disabled={busy !== null || !instruction.trim()}
+            disabled={busy !== null || !instruction.trim() || !canRewrite}
             onClick={() => void rewrite(instruction.trim())}
           >
             Endre
