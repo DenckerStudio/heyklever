@@ -3,38 +3,44 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
 import { kleverRagWebhookUrl } from "@/lib/n8n-urls";
-import { parseKleverRagResponse } from "@/lib/rag/parse-klever-rag-response";
+import { kleverRagAnswerIsUsable, parseKleverRagResponse } from "@/lib/rag/parse-klever-rag-response";
+import { formatKioskAnswer, retrieveKioskSolutions } from "@/lib/rag/kiosk-retrieve";
+import type { LiveSearchHit } from "@/lib/rag/supabase-vector-search";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const KLEVER_RAG_TIMEOUT_MS = 25_000;
+
+type ChatLanguage = "no" | "en";
+
+function chatLanguage(value: unknown): ChatLanguage {
+  return value === "en" ? "en" : "no";
+}
 
 /**
  * Client Chat API Route
  * Used by: animated-ai-chat.tsx (client-facing chat) and GlobalChat component
- * Webhook: KLEVERAI_WEBHOOK_URL (env variable)
- * Context: Dynamic - 'public' or 'private' (passed from client)
- * 
- * Supports both streaming and non-streaming responses.
- * Client chat has access to 'public' and 'restricted' documents (if clientCode matches)
+ * Public/kiosk answers retrieve from HeyKlever Supabase. Private chat still
+ * calls KleverRAG, with a grounded retrieve fallback if that webhook fails.
  */
 export async function POST(req: NextRequest) {
   try {
     const acceptHeader = req.headers.get("accept") || "";
     const body = await req.json();
-    
-    const { 
-      message, 
-      teamId, 
-      context, 
+
+    const {
+      message,
+      teamId,
+      context,
       clientCode,
       sessionId: bodySessionId,
       streaming: bodyStreaming,
-      // Additional settings
       language,
       fileAccessMode,
       allowedFileIds,
     } = body;
 
-    // Determine if streaming is requested
     let streaming = bodyStreaming === true;
     if (acceptHeader.includes("text/event-stream")) {
       streaming = true;
@@ -44,14 +50,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Message and team ID required" }, { status: 400 });
     }
 
-    // Get team information from Supabase
-    const supabase = await createSupabaseServerClient();
-    const { data: team } = await supabase
-      .from('teams')
-      .select('id, name, team_code')
-      .eq('id', teamId)
-      .single();
-
+    const team = await loadTeam(String(teamId));
     if (!team) {
       return NextResponse.json({ error: "Team not found" }, { status: 404 });
     }
@@ -63,28 +62,47 @@ export async function POST(req: NextRequest) {
       allowedFileIds,
     });
 
-    // Determine context (public/private) - default to public for client chat
-    const contextType = context || 'public';
-    
-    // Create namespace based on team and context (fallback if team_code is null)
-    const resolvedTeamCode = team.team_code || (team.id || '').toString().replace(/-/g, '').substring(0, 8).toUpperCase() || 'unknown';
+    const contextType = context || "public";
+    const resolvedLanguage = chatLanguage(language);
+    const resolvedTeamCode =
+      team.team_code ||
+      (team.id || "").toString().replace(/-/g, "").substring(0, 8).toUpperCase() ||
+      "unknown";
     const namespace = `team_${resolvedTeamCode}_${contextType}`;
-
-    const n8nWebhookUrl = kleverRagWebhookUrl();
-    const sessionId = bodySessionId || req.headers.get('x-session-id') || crypto.randomUUID();
+    const sessionId = bodySessionId || req.headers.get("x-session-id") || crypto.randomUUID();
     const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || "documents";
     const folderId = `${storageBucket}/teams/${teamId}/${contextType}`;
-    
+
+    const grounded = await groundedClientAnswer({
+      teamId,
+      message: String(message),
+      clientCode: clientCode ? String(clientCode) : null,
+      allowedFileIds: resolvedAccess.allowedFileIds,
+      language: resolvedLanguage,
+    });
+
+    if (contextType === "public") {
+      return jsonChatResponse({
+        answer: grounded.answer,
+        sources: grounded.sources,
+        follow_up_suggestions: grounded.follow_up_suggestions,
+        contextType,
+        namespace,
+        teamId,
+        teamName: team.name,
+      });
+    }
+
     try {
       const n8nHeaders: HeadersInit = {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       };
       if (streaming) {
-        n8nHeaders['Accept'] = 'text/event-stream';
+        n8nHeaders.Accept = "text/event-stream";
       }
 
-      const n8nResponse = await fetch(n8nWebhookUrl, {
-        method: 'POST',
+      const n8nResponse = await fetch(kleverRagWebhookUrl(), {
+        method: "POST",
         headers: n8nHeaders,
         body: JSON.stringify({
           query: message,
@@ -98,108 +116,156 @@ export async function POST(req: NextRequest) {
           sessionId,
           conversationId: sessionId,
           timestamp: new Date().toISOString(),
-          visibilityScope: 'client',
+          visibilityScope: "client",
           clientCode: clientCode || null,
           allowedClientCodes: clientCode ? [clientCode] : [],
-          language: language || 'no',
+          language: resolvedLanguage,
           fileAccessMode: resolvedAccess.fileAccessMode,
           allowedFileIds: resolvedAccess.allowedFileIds,
           allowedBindingIds: resolvedAccess.allowedBindingIds,
         }),
+        signal: AbortSignal.timeout(KLEVER_RAG_TIMEOUT_MS),
+        cache: "no-store",
       });
 
       if (!n8nResponse.ok) {
         throw new Error(`N8N workflow error: ${n8nResponse.status}`);
       }
 
-      const n8nContentType = n8nResponse.headers.get('content-type') || '';
+      const n8nContentType = n8nResponse.headers.get("content-type") || "";
 
-      // Handle streaming response
-      if (streaming && (n8nContentType.includes('text/event-stream') || n8nContentType.includes('text/plain'))) {
-        // Pipe the stream directly to the client
+      if (
+        streaming &&
+        (n8nContentType.includes("text/event-stream") || n8nContentType.includes("text/plain"))
+      ) {
         if (!n8nResponse.body) {
-          throw new Error('No response body for streaming');
+          throw new Error("No response body for streaming");
         }
 
         return new NextResponse(n8nResponse.body, {
           status: 200,
           headers: {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Connection': 'keep-alive',
-            'X-Team-Id': teamId,
-            'X-Team-Name': encodeURIComponent(team.name),
-            'X-Context': contextType,
-            'X-Namespace': namespace,
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Connection": "keep-alive",
+            "X-Team-Id": teamId,
+            "X-Team-Name": encodeURIComponent(team.name),
+            "X-Context": contextType,
+            "X-Namespace": namespace,
           },
         });
       }
 
-      const n8nData = await n8nResponse.json();
-      const parsed = parseKleverRagResponse(n8nData);
-      
-      return NextResponse.json({
-        response: {
-          answer: parsed.answer,
-          sources: parsed.sources,
-          follow_up_suggestions: parsed.follow_up_suggestions,
-        },
-        context: contextType,
+      const parsed = parseKleverRagResponse(await n8nResponse.json());
+      if (!kleverRagAnswerIsUsable(parsed.answer)) {
+        throw new Error("KleverRAG returned an empty or placeholder answer");
+      }
+
+      return jsonChatResponse({
+        answer: parsed.answer,
+        sources: parsed.sources,
+        follow_up_suggestions: parsed.follow_up_suggestions,
+        contextType,
         namespace,
         teamId,
         teamName: team.name,
       });
-
     } catch (n8nError) {
-      console.error('N8N workflow error:', n8nError);
-      
-      // Fallback response if n8n is unavailable
-      const fallbackResponses = [
-        "I'd be happy to help you with that! Let me search through the available information.",
-        "That's a great question. Based on the information I have access to, here's what I can tell you...",
-        "I can help you with that. Let me look through the relevant documents and provide you with an answer.",
-        "Thank you for your question. I'll search through the available resources to give you the best answer possible.",
-      ];
-
-      const fallbackResponse = fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
-
-      // For streaming requests, return error as SSE
-      if (streaming) {
-        const errorStream = new ReadableStream({
-          start(controller) {
-            const errorMessage = `${fallbackResponse} (Note: RAG system is temporarily unavailable)`;
-            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ content: errorMessage, error: true })}\n\n`));
-            controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
-            controller.close();
-          }
-        });
-
-        return new NextResponse(errorStream, {
-          status: 200,
-          headers: {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-          },
-        });
-      }
-
-      return NextResponse.json({
-        response: {
-          answer: `${fallbackResponse} (Note: RAG system is temporarily unavailable)`,
-          sources: [],
-          follow_up_suggestions: [],
-        },
-        context: contextType,
+      console.error("N8N workflow error:", n8nError);
+      return jsonChatResponse({
+        answer: grounded.answer,
+        sources: grounded.sources,
+        follow_up_suggestions: grounded.follow_up_suggestions,
+        contextType,
         namespace,
         teamId,
         teamName: team.name,
-        error: "RAG system unavailable",
       });
     }
-
   } catch (error) {
     console.error("Error processing chat request:", error);
     return NextResponse.json({ error: "Failed to process request" }, { status: 500 });
+  }
+}
+
+function jsonChatResponse(input: {
+  answer: string;
+  sources: unknown;
+  follow_up_suggestions: unknown;
+  contextType: string;
+  namespace: string;
+  teamId: string;
+  teamName: string;
+}) {
+  return NextResponse.json({
+    response: {
+      answer: input.answer,
+      sources: input.sources,
+      follow_up_suggestions: input.follow_up_suggestions,
+    },
+    context: input.contextType,
+    namespace: input.namespace,
+    teamId: input.teamId,
+    teamName: input.teamName,
+  });
+}
+
+async function loadTeam(teamId: string): Promise<{ id: string; name: string; team_code: string | null } | null> {
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data } = await admin
+      .from("teams")
+      .select("id, name, team_code")
+      .eq("id", teamId)
+      .maybeSingle();
+    if (data) return data;
+  } catch (error) {
+    console.warn("clientChat admin team lookup failed:", error);
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("teams")
+    .select("id, name, team_code")
+    .eq("id", teamId)
+    .maybeSingle();
+  return data;
+}
+
+async function groundedClientAnswer(input: {
+  teamId: string;
+  message: string;
+  clientCode: string | null;
+  allowedFileIds: string[] | null;
+  language: ChatLanguage;
+}): Promise<{
+  answer: string;
+  sources: LiveSearchHit[];
+  follow_up_suggestions: string[];
+}> {
+  try {
+    const admin = createSupabaseAdminClient();
+    const hits = await retrieveKioskSolutions({
+      admin,
+      teamId: input.teamId,
+      query: input.message,
+      clientCode: input.clientCode || "",
+      allowedFileIds: input.allowedFileIds,
+      language: input.language,
+      retry: false,
+    });
+    return {
+      answer: formatKioskAnswer(hits, input.language),
+      sources: hits,
+      follow_up_suggestions: [],
+    };
+  } catch (error) {
+    console.error("grounded client retrieve failed:", error);
+    return {
+      answer: formatKioskAnswer([], input.language),
+      sources: [],
+      follow_up_suggestions: [],
+    };
   }
 }
 

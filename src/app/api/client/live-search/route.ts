@@ -5,6 +5,7 @@ import { retrieveKioskSolutions } from "@/lib/rag/kiosk-retrieve";
 import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 interface ClientUrlSettings {
   fileAccessMode?: "all_public" | "selected_files" | "selected_sources";
@@ -66,6 +67,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ results });
   } catch (err) {
     console.error("live-search error:", err);
-    return NextResponse.json({ error: "Live search failed" }, { status: 502 });
+    return NextResponse.json({ results: [], error: "Live search failed" }, { status: 200 });
   }
 }

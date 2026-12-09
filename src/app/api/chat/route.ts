@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { kleverRagWebhookUrl } from "@/lib/n8n-urls";
-import { parseKleverRagResponse } from "@/lib/rag/parse-klever-rag-response";
+import { kleverRagAnswerIsUsable, parseKleverRagResponse } from "@/lib/rag/parse-klever-rag-response";
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const KLEVER_RAG_TIMEOUT_MS = 25_000;
 
 /**
  * Main Chat API Route
@@ -120,6 +123,8 @@ export async function POST(req: NextRequest) {
         method: 'POST',
         headers: n8nHeaders,
         body: n8nBody,
+        signal: AbortSignal.timeout(KLEVER_RAG_TIMEOUT_MS),
+        cache: 'no-store',
       });
 
       if (!n8nResponse.ok) {
@@ -151,7 +156,10 @@ export async function POST(req: NextRequest) {
 
       const n8nData = await n8nResponse.json();
       const parsed = parseKleverRagResponse(n8nData);
-      
+      if (!kleverRagAnswerIsUsable(parsed.answer)) {
+        throw new Error('KleverRAG returned an empty or placeholder answer');
+      }
+
       return NextResponse.json({
         response: {
           answer: parsed.answer,
@@ -166,23 +174,13 @@ export async function POST(req: NextRequest) {
 
     } catch (n8nError) {
       console.error('N8N workflow error:', n8nError);
-      
-      // Fallback response if n8n is unavailable
-      const fallbackResponses = [
-        "I'd be happy to help you with that! Let me search through the available information.",
-        "That's a great question. Based on the information I have access to, here's what I can tell you...",
-        "I can help you with that. Let me look through the relevant documents and provide you with an answer.",
-        "Thank you for your question. I'll search through the available resources to give you the best answer possible.",
-      ];
+      const fallbackAnswer =
+        "Jeg finner ikke nok treff i kunnskapsbasen til å svare på det.";
 
-      const fallbackResponse = fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
-
-      // For streaming requests, return error as SSE
       if (streaming) {
         const errorStream = new ReadableStream({
           start(controller) {
-            const errorMessage = `${fallbackResponse} (Note: RAG system is temporarily unavailable)`;
-            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ content: errorMessage, error: true })}\n\n`));
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ content: fallbackAnswer, error: true })}\n\n`));
             controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
             controller.close();
           }
@@ -199,7 +197,7 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         response: {
-          answer: `${fallbackResponse} (Note: RAG system is temporarily unavailable)`,
+          answer: fallbackAnswer,
           sources: [],
           follow_up_suggestions: [],
         },
@@ -207,7 +205,6 @@ export async function POST(req: NextRequest) {
         namespace,
         teamId,
         teamName: team.name,
-        error: "RAG system unavailable",
       });
     }
 
