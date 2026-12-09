@@ -114,6 +114,7 @@ export function WhisperKioskClient({
   const [n8nResponse, setN8nResponse] = useState<string | null>(null);
   const [isProcessingRAG, setIsProcessingRAG] = useState(false);
   const [isUnderstanding, setIsUnderstanding] = useState(false);
+  const [intentFallback, setIntentFallback] = useState(false);
   const [liveHits, setLiveHits] = useState<KioskSolution[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [liveSearched, setLiveSearched] = useState(false);
@@ -162,35 +163,28 @@ export function WhisperKioskClient({
     return () => controller.abort();
   }, [clientCode, language, teamId]);
 
-  const runSearch = useCallback(
-    (query: string) => {
-      const trimmed = query.trim();
-      if (trimmed.length < 3 || trimmed === lastSearchQueryRef.current) return;
-      lastSearchQueryRef.current = trimmed;
-
+  const runLiveSearch = useCallback(
+    (query: string, retry: boolean) => {
       searchAbortRef.current?.abort();
-      chatAbortRef.current?.abort();
       const searchController = new AbortController();
-      const chatController = new AbortController();
       searchAbortRef.current = searchController;
-      chatAbortRef.current = chatController;
-
-      setFinalTranscript(trimmed);
-      setIsProcessingRAG(true);
-      setN8nResponse(null);
       setIsSearching(true);
       setLiveSearched(false);
 
       fetch('/api/client/live-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: trimmed, teamId, clientCode }),
+        body: JSON.stringify({ query, teamId, clientCode, language, retry }),
         signal: searchController.signal,
       })
         .then(async (response) => {
           if (!response.ok || searchAbortRef.current !== searchController) return;
           const data = (await response.json()) as { results?: KioskSolution[] };
-          setLiveHits(Array.isArray(data.results) ? data.results : []);
+          const results = Array.isArray(data.results) ? data.results : [];
+          setLiveHits(results);
+          if (results.length === 0 && !retry) {
+            runLiveSearch(query, true);
+          }
         })
         .catch((err: unknown) => {
           if (isAbortError(err)) return;
@@ -202,6 +196,25 @@ export function WhisperKioskClient({
             setLiveSearched(true);
           }
         });
+    },
+    [clientCode, language, teamId]
+  );
+
+  const runSearch = useCallback(
+    (query: string) => {
+      const trimmed = query.trim();
+      if (trimmed.length < 3 || trimmed === lastSearchQueryRef.current) return;
+      lastSearchQueryRef.current = trimmed;
+
+      searchAbortRef.current?.abort();
+      chatAbortRef.current?.abort();
+      const chatController = new AbortController();
+      chatAbortRef.current = chatController;
+
+      setFinalTranscript(trimmed);
+      setIsProcessingRAG(true);
+      setN8nResponse(null);
+      runLiveSearch(trimmed, false);
 
       fetch('/api/clientChat', {
         method: 'POST',
@@ -238,7 +251,7 @@ export function WhisperKioskClient({
           if (chatAbortRef.current === chatController) setIsProcessingRAG(false);
         });
     },
-    [allowedFileIds, clientCode, fileAccessMode, language, teamId]
+    [allowedFileIds, clientCode, fileAccessMode, language, runLiveSearch, teamId]
   );
 
   const requestIntent = useCallback(
@@ -269,16 +282,24 @@ export function WhisperKioskClient({
           signal: controller.signal,
         })
           .then(async (response) => {
-            if (!response.ok || intentAbortRef.current !== controller) return;
+            if (intentAbortRef.current !== controller) return;
+            if (!response.ok) {
+              setIntentFallback(true);
+              runSearch(trimmed);
+              return;
+            }
             const data = (await response.json()) as IntentResult;
             lastCompletedIntentRef.current = trimmed;
+            setIntentFallback(false);
             if (data.shouldSearch && data.searchQuery) {
               runSearch(data.searchQuery);
             }
           })
           .catch((err: unknown) => {
-            if (isAbortError(err)) return;
+            if (isAbortError(err) || intentAbortRef.current !== controller) return;
             console.error('kiosk-intent error:', err);
+            setIntentFallback(true);
+            runSearch(trimmed);
           })
           .finally(() => {
             if (intentAbortRef.current === controller) setIsUnderstanding(false);
@@ -409,6 +430,7 @@ export function WhisperKioskClient({
     setFinalTranscript('');
     setIsProcessingRAG(false);
     setIsUnderstanding(false);
+    setIntentFallback(false);
     setLiveHits([]);
     setLiveSearched(false);
     setIsSearching(false);
@@ -588,6 +610,11 @@ export function WhisperKioskClient({
                   {isUnderstanding && (
                     <p className="mt-4 text-sm text-emerald-200/80">Forstår forespørselen…</p>
                   )}
+                  {!isUnderstanding && intentFallback && isSearching && (
+                    <p className="mt-4 text-sm text-amber-200/80">
+                      Søker direkte i kunnskapsbasen mens vi venter på forståelse.
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -637,6 +664,13 @@ export function WhisperKioskClient({
           hits={showingFound ? liveHits : popularHits}
           isLoading={!showingFound && popularLoading}
           isSearching={isSearching}
+          emptyMessage={
+            showingFound && liveSearched && liveHits.length === 0
+              ? intentFallback
+                ? 'Ingen treff ennå. Vi søkte direkte fordi forståelsen feilet — prøv å si det med andre ord.'
+                : 'Ingen treff i kunnskapsbasen ennå. Prøv å omformulere spørsmålet.'
+              : undefined
+          }
         />
       </div>
     </div>

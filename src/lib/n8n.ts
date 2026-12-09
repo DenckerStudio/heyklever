@@ -1,3 +1,5 @@
+import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
+
 type TeamSetupPayload = {
     teamId: string;
     provider: 'google_drive' | 'onedrive';
@@ -33,14 +35,14 @@ type StorageIngestPayload = {
     teamId: string;
     teamName?: string;
     context: 'public' | 'private';
-    bucketId: string; // e.g., 'team-files'
+    bucketId: string;
     objectPath: string; // e.g., 'teams/<teamId>/<context>/.../file.ext'
     fileName?: string;
     content: string; // extracted text
 };
 
 export async function sendContentToStorageIngestWebhook(payload: StorageIngestPayload) {
-    const webhookUrl = (process.env.N8N_STORAGE_INGEST_WEBHOOK_URL as string) || (process.env.N8N_INGEST_WEBHOOK_URL as string);
+    const webhookUrl = storageIngestWebhookUrl();
     if (!webhookUrl) {
         throw new Error('Missing env N8N_STORAGE_INGEST_WEBHOOK_URL or N8N_INGEST_WEBHOOK_URL');
     }

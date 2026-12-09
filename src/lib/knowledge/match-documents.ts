@@ -22,7 +22,9 @@ export async function matchExistingDocuments(input: {
   const matches: MatchedDocument[] = [];
 
   try {
+    const admin = createSupabaseAdminClient();
     const hits = await searchTeamVectors({
+      admin,
       teamId: input.teamId,
       query,
       context: "private",

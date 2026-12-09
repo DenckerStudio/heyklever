@@ -19,6 +19,7 @@ export async function findPopularSolutions(input: {
   teamId: string;
   language: string;
   allowedFileIds: string[] | null;
+  clientCode?: string | null;
 }): Promise<LiveSearchHit[]> {
   const since = new Date(Date.now() - LOOKBACK_MS).toISOString();
   const { data, error } = await input.admin
@@ -59,11 +60,13 @@ export async function findPopularSolutions(input: {
   const batches = await Promise.all(
     topQueries.map((query) =>
       searchTeamVectors({
+        admin: input.admin,
         teamId: input.teamId,
         query,
         context: "public",
         limit: 1,
         allowedFileIds: input.allowedFileIds,
+        clientCode: input.clientCode,
       }).catch((err: unknown) => {
         console.error("popular vector search:", err);
         return [] as LiveSearchHit[];
@@ -79,11 +82,13 @@ export async function findPopularSolutions(input: {
     const fallbackQuery =
       input.language === "en" ? "common questions and solutions" : "vanlige spørsmål og løsninger";
     const fallback = await searchTeamVectors({
+      admin: input.admin,
       teamId: input.teamId,
       query: fallbackQuery,
       context: "public",
       limit: 4,
       allowedFileIds: input.allowedFileIds,
+      clientCode: input.clientCode,
     }).catch((err: unknown) => {
       console.error("popular fallback search:", err);
       return [] as LiveSearchHit[];

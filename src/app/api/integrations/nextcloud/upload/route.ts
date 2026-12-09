@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerUser, createSupabaseServerClient } from '@/lib/supabase/server';
 import { getNextcloudConfig } from '@/lib/integrations/platform-integrations';
+import { storageIngestWebhookUrl } from '@/lib/n8n-urls';
 
 async function getTeamId(
 	supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -105,7 +106,7 @@ export async function POST(req: NextRequest) {
 	const nextcloudFilePath = relativeDir ? `${relativeDir}/${fileName}` : fileName;
 
 	// Fire-and-forget: trigger n8n ingest webhook for Nextcloud file (embeddings in Supabase)
-	const webhookUrl = process.env.N8N_STORAGE_INGEST_WEBHOOK_URL || process.env.N8N_INGEST_WEBHOOK_URL;
+	const webhookUrl = storageIngestWebhookUrl();
 	if (webhookUrl) {
 		fetch(webhookUrl, {
 			method: 'POST',

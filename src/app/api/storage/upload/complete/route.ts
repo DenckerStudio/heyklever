@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from "next/headers";
+import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Call the n8n webhook for file ingestion
-    const webhookUrl = process.env.N8N_STORAGE_INGEST_WEBHOOK_URL as string;
+    const webhookUrl = storageIngestWebhookUrl();
     
     if (webhookUrl) {
       const webhookBody = {

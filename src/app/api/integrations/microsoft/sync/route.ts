@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { callMicrosoftGraph } from "@/lib/integrations/microsoft";
-import { sendContentToStorageIngestWebhook } from "@/lib/n8n";
+import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,10 +40,7 @@ export async function POST(req: NextRequest) {
 
     const results = [];
 
-    // Get team folder info to find bucket (usually 'team-files')
-    // We can query team_folders or just default to 'team-files' and check integration config
-    // For now assume 'team-files' which is standard.
-    const bucketId = process.env.SUPABASE_STORAGE_BUCKET || 'team-files';
+    const bucketId = process.env.SUPABASE_STORAGE_BUCKET || "documents";
 
     for (const item of items) {
       try {
@@ -99,16 +96,7 @@ export async function POST(req: NextRequest) {
             throw new Error(`Upload failed: ${uploadError.message}`);
         }
 
-        // 3. Trigger n8n ingestion
-        // The helper sendContentToStorageIngestWebhook takes payload.
-        // Based on analysis, it should send objectPath.
-        // But the types in lib/n8n.ts enforce 'content' string.
-        // I might need to update lib/n8n.ts or just cast it if the webhook handles it.
-        // The webhook expects JSON body with objectPath.
-        
-        // Update lib/n8n.ts or call fetch directly.
-        // Let's call fetch directly to be safe and flexible.
-        const n8nUrl = process.env.N8N_STORAGE_INGEST_WEBHOOK_URL || process.env.N8N_INGEST_WEBHOOK_URL;
+        const n8nUrl = storageIngestWebhookUrl();
         if (n8nUrl) {
              await fetch(n8nUrl, {
                 method: 'POST',

@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { searchTeamVectors } from "@/lib/rag/live-vector-search";
 import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
+import { retrieveKioskSolutions } from "@/lib/rag/kiosk-retrieve";
 import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +18,8 @@ export async function POST(req: NextRequest) {
     const query = String(body.query ?? body.message ?? "").trim();
     const teamId = String(body.teamId ?? "").trim();
     const clientCode = String(body.clientCode ?? "").trim().toUpperCase();
+    const language = body.language === "en" ? "en" : "no";
+    const retry = body.retry === true || body.retry === "true";
 
     if (query.length < 8 || !teamId || !clientCode) {
       return NextResponse.json(
@@ -51,13 +53,14 @@ export async function POST(req: NextRequest) {
 
     const settings = (clientUrl.settings ?? {}) as ClientUrlSettings;
     const allowedFileIds = await resolveClientFileFilter(admin, teamId, settings);
-
-    const results = await searchTeamVectors({
+    const results = await retrieveKioskSolutions({
+      admin,
       teamId,
       query,
-      context: "public",
-      limit: 4,
+      clientCode,
       allowedFileIds,
+      language,
+      retry,
     });
 
     return NextResponse.json({ results });

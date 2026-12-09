@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { kioskIntentWebhookUrl } from "@/lib/n8n-urls";
 import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export const dynamic = "force-dynamic";
@@ -11,13 +12,6 @@ interface IntentPayload {
   searchQuery: string;
   intent: string;
   language: string;
-}
-
-function kioskIntentWebhookUrl(): string | null {
-  const explicit = process.env.N8N_KIOSK_INTENT_WEBHOOK_URL?.trim();
-  if (explicit) return explicit;
-  const base = process.env.N8N_BASE_URL?.trim().replace(/\/$/, "");
-  return base ? `${base}/webhook/kiosk-speech-intent` : null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -55,9 +49,6 @@ export async function POST(req: NextRequest) {
     }
 
     const webhookUrl = kioskIntentWebhookUrl();
-    if (!webhookUrl) {
-      return NextResponse.json({ error: "Kiosk intent webhook is not configured" }, { status: 503 });
-    }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = getSupabaseSecretKey();
