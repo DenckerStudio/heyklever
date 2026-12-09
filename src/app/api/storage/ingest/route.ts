@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from "next/headers";
 import { deleteIndexedFile } from "@/lib/connectors/replace-index";
 import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
+import { resolveStorageVisibilityScope } from "@/lib/rag/visibility-scope";
 
 /**
  * Storage Ingest API
@@ -14,7 +15,8 @@ import { storageIngestWebhookUrl } from "@/lib/n8n-urls";
  * - bucketId: Storage bucket name
  * - fileName: Original file name
  * - content: Optional text content (for text-based files)
- * - visibilityScope: 'internal' | 'public' | 'restricted' (default: 'internal')
+ * - visibilityScope: 'internal' | 'public' | 'restricted'
+ *   (default: public for team-root files, internal under /private/)
  * - allowedClientCodes: Array of clientCodes that have access (only for 'restricted' scope)
  *
  * Expected body (Nextcloud):
@@ -42,7 +44,7 @@ export async function POST(req: NextRequest) {
       bucketId,
       fileName,
       content,
-      visibilityScope = 'internal',
+      visibilityScope: requestedVisibilityScope,
       allowedClientCodes = [],
       contentHash,
       externalFileId,
@@ -63,6 +65,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'objectPath (or nextcloudFilePath) required' }, { status: 400 });
     }
 
+    const visibilityScope = resolveStorageVisibilityScope({
+      objectPath: isNextcloud ? nextcloudFilePath : objectPath,
+      visibilityScope: requestedVisibilityScope,
+    });
     const fileId = isNextcloud ? nextcloudFilePath : objectPath;
 
     if (replaceMode && fileId) {
@@ -99,7 +105,7 @@ export async function POST(req: NextRequest) {
             bucketId: bucketId || process.env.SUPABASE_STORAGE_BUCKET || "documents",
             teamId,
             fileId: objectPath,
-            visibilityScope: visibilityScope || 'internal',
+            visibilityScope,
             allowedClientCodes: allowedClientCodes || [],
             content: content || '',
             contentHash: contentHash ?? null,
