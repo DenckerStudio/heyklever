@@ -95,6 +95,67 @@ function DocumentCard({
   );
 }
 
+function CrystalCore({
+  open,
+}: {
+  open: RefObject<number>;
+}) {
+  const pivot = useRef<Group>(null);
+  const inner = useRef<Mesh>(null);
+
+  useFrame(({ clock }) => {
+    const pivotNode = pivot.current;
+    if (!pivotNode) return;
+    const amount = open.current ?? 0;
+    pivotNode.rotation.y = clock.elapsedTime * (0.38 + amount * 0.35);
+    pivotNode.rotation.z = 0.28 + amount * 0.42;
+    pivotNode.rotation.x = 0.12 + Math.sin(clock.elapsedTime * 0.55) * 0.08;
+    pivotNode.position.z = 0.46 + amount * 0.06;
+    const innerMat = inner.current?.material;
+    if (innerMat && "emissiveIntensity" in innerMat && typeof innerMat.emissiveIntensity === "number") {
+      innerMat.emissiveIntensity = 0.85 + amount * 1.35;
+    }
+  });
+
+  return (
+    <group ref={pivot} position={[0, 0, 0]}>
+      <mesh scale={1.12}>
+        <icosahedronGeometry args={[0.5, 0]} />
+        <meshBasicMaterial color="#818cf8" transparent opacity={0.1} depthWrite={false} />
+      </mesh>
+      <mesh>
+        <icosahedronGeometry args={[0.42, 1]} />
+        <meshPhysicalMaterial
+          color="#c7d2fe"
+          emissive="#6366f1"
+          emissiveIntensity={0.65}
+          metalness={0.05}
+          roughness={0.04}
+          transmission={0.72}
+          thickness={0.85}
+          ior={1.45}
+          transparent
+          opacity={0.55}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh ref={inner}>
+        <icosahedronGeometry args={[0.2, 0]} />
+        <meshPhysicalMaterial
+          color="#eef2ff"
+          emissive="#818cf8"
+          emissiveIntensity={1.35}
+          metalness={0.12}
+          roughness={0.06}
+          transmission={0.35}
+          thickness={0.4}
+          ior={1.52}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 function KnowledgeCore({
   progress,
   slices,
@@ -143,20 +204,7 @@ function KnowledgeCore({
 
   return (
     <group ref={group}>
-      <mesh position={[0, 0, 0.42]}>
-        <sphereGeometry args={[0.58, 32, 32]} />
-        <meshBasicMaterial color="#818cf8" transparent opacity={0.16} depthWrite={false} />
-      </mesh>
-      <mesh position={[0, 0, 0.48]}>
-        <sphereGeometry args={[0.2, 40, 40]} />
-        <meshStandardMaterial
-          color="#c7d2fe"
-          emissive="#6366f1"
-          emissiveIntensity={1.6}
-          roughness={0.22}
-          metalness={0.15}
-        />
-      </mesh>
+      <CrystalCore open={open} />
       {Array.from({ length: 5 }, (_, index) => (
         <DocumentCard key={index} index={index} count={5} map={map} open={open} />
       ))}
