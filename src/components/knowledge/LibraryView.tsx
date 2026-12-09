@@ -98,7 +98,7 @@ export function LibraryView({ teamId }: { teamId: string }) {
                 <p className="text-xs text-muted-foreground truncate">
                   {file.data_connector_bindings
                     ? `${providerLabel(file.data_connector_bindings.provider)} · ${file.data_connector_bindings.path_label}`
-                    : "Lastet opp"}
+                    : "Notebook / team-lagring"}
                   {file.last_synced_at ? ` · ${new Date(file.last_synced_at).toLocaleString()}` : ""}
                 </p>
                 {file.last_error && <p className="text-xs text-destructive">{file.last_error}</p>}
