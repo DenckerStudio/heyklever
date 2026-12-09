@@ -13,7 +13,7 @@ function DocumentFan() {
 
   return (
     <div aria-hidden className="relative mx-auto h-44 w-full max-w-md sm:h-52">
-      <div className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-500/25 blur-3xl" />
+      <div className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-lg bg-indigo-500/20 blur-3xl" />
       {cards.map((card) => (
         <div
           key={card.rotate}
@@ -29,7 +29,7 @@ function DocumentFan() {
           </div>
         </div>
       ))}
-      <div className="absolute left-1/2 top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-400 shadow-[0_0_28px_rgba(129,140,248,0.95)]" />
+      <div className="absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[4px] border border-white/35 bg-gradient-to-br from-indigo-200 via-violet-400 to-indigo-700 shadow-[0_0_32px_rgba(129,140,248,0.9)]" />
     </div>
   );
 }
