@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTeamContext, requireTeamContext } from "@/lib/connectors/team-context";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { CONNECTOR_PROVIDERS, providerLabel, type ConnectorProvider } from "@/lib/connectors/types";
 
 export async function GET(req: NextRequest) {
@@ -49,15 +50,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const ctx = await requireTeamContext(req, { admin: true });
+  const ctx = await requireTeamContext(req);
   if (!isTeamContext(ctx)) return ctx;
+  const admin = createSupabaseAdminClient();
 
   const body = (await req.json()) as { provider?: ConnectorProvider };
   if (!body.provider) {
     return NextResponse.json({ error: "provider required" }, { status: 400 });
   }
 
-  const { data, error } = await ctx.supabase
+  const { data, error } = await admin
     .from("data_connectors")
     .upsert(
       {

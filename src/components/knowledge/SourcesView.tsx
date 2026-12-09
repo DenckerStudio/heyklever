@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FolderPicker } from "./FolderPicker";
 import { URLMonitorPanel } from "@/components/train-ai/URLMonitorPanel";
@@ -49,8 +48,6 @@ export function SourcesView({ teamId }: { teamId: string }) {
   const [loading, setLoading] = useState(true);
   const [picker, setPicker] = useState<ConnectorProvider | null>(null);
   const [busyProvider, setBusyProvider] = useState<ConnectorProvider | null>(null);
-  const [msClientId, setMsClientId] = useState("");
-  const [msClientSecret, setMsClientSecret] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -90,18 +87,14 @@ export function SourcesView({ teamId }: { teamId: string }) {
     setBusyProvider(provider);
     setError(null);
     try {
-      const body: Record<string, string> = { provider, teamId };
-      if (provider === "microsoft" && !capabilities.microsoft) {
-        if (!msClientId || !msClientSecret) {
-          throw new Error("Enter Azure app client ID and secret, or configure MICROSOFT_CLIENT_ID.");
-        }
-        body.clientId = msClientId;
-        body.clientSecret = msClientSecret;
+      const ready = provider === "google_drive" ? capabilities.google : capabilities.microsoft;
+      if (!ready) {
+        throw new Error("Tilkoblingen er ikke satt opp for arbeidsområdet ennå.");
       }
       const res = await fetch("/api/connectors/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ provider, teamId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to start connection");
@@ -165,7 +158,7 @@ export function SourcesView({ teamId }: { teamId: string }) {
       <div>
         <h2 className="text-lg font-semibold">Data sources</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Connect a service, pick folders, and Klever keeps the knowledge base in sync. No re-upload when a file changes.
+          Logg inn med Google eller Microsoft. Alle på teamet kan koble til. Deretter velger du mappen som skal holdes oppdatert.
         </p>
       </div>
 
@@ -197,20 +190,10 @@ export function SourcesView({ teamId }: { teamId: string }) {
                 <PlugZap className="h-4 w-4 text-muted-foreground" />
               </div>
 
-              {card.provider === "microsoft" && !connected && !capabilities.microsoft && (
-                <div className="grid gap-2">
-                  <Input
-                    placeholder="Azure client ID"
-                    value={msClientId}
-                    onChange={(e) => setMsClientId(e.target.value)}
-                  />
-                  <Input
-                    type="password"
-                    placeholder="Azure client secret"
-                    value={msClientSecret}
-                    onChange={(e) => setMsClientSecret(e.target.value)}
-                  />
-                </div>
+              {!connected && !(card.provider === "google_drive" ? capabilities.google : capabilities.microsoft) && (
+                <p className="text-xs text-muted-foreground">
+                  Innlogging er ikke satt opp ennå. Det trengs plattformnøkler, ikke en admin-rolle.
+                </p>
               )}
 
               {card.connector?.last_error && (
@@ -237,7 +220,10 @@ export function SourcesView({ teamId }: { teamId: string }) {
                   <Button
                     size="sm"
                     onClick={() => void connect(card.provider)}
-                    disabled={busyProvider === card.provider}
+                    disabled={
+                      busyProvider === card.provider ||
+                      !(card.provider === "google_drive" ? capabilities.google : capabilities.microsoft)
+                    }
                     className="w-full"
                   >
                     {busyProvider === card.provider ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 export async function POST(req: NextRequest) {
     try {
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
             .eq('user_id', user.id)
             .maybeSingle();
         if (memberErr) return NextResponse.json({ error: memberErr.message }, { status: 400 });
-        if (!member || (member.role !== 'owner' && member.role !== 'admin')) {
+        if (!member) {
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
@@ -29,7 +30,8 @@ export async function POST(req: NextRequest) {
             providersToDelete = ['onedrive', 'microsoft'];
         }
 
-        const { error: delErr } = await supabase
+        const admin = createSupabaseAdminClient();
+        const { error: delErr } = await admin
             .from('integration_accounts')
             .delete()
             .eq('team_id', teamId)
@@ -38,7 +40,7 @@ export async function POST(req: NextRequest) {
 
         const connectorProviders = providersToDelete.filter((p) => p === 'google_drive' || p === 'microsoft');
         if (connectorProviders.length > 0) {
-            await supabase
+            await admin
                 .from('data_connectors')
                 .update({
                     status: 'disconnected',

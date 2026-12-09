@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn, normalizeFileName } from "@/lib/utils";
 import {
@@ -8,32 +8,37 @@ import {
   Link2,
   Mic,
   Loader2,
-  CheckCircle2,
-  XCircle,
   Plus,
   Trash2,
   Globe,
   FileText,
   Music,
-  ArrowRight,
   ArrowLeft,
   Sparkles,
-  Settings2,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDropzone } from "react-dropzone";
-import { OutputQuestionnaire, type QuestionnaireAnswers } from "./OutputQuestionnaire";
+import { type QuestionnaireAnswers } from "./OutputQuestionnaire";
 import { DocumentPreview, type SaveOptions } from "./DocumentPreview";
-import { useTrainAI } from "@/lib/train-ai-context";
 
 interface ContentTrainingPanelProps {
   teamId: string;
   onSuccess?: () => void;
 }
 
-type Step = "upload" | "questionnaire" | "preview";
+type Step = "upload" | "preview";
+
+const DRAFT_ANSWERS: QuestionnaireAnswers = {
+  outputType: "step-by-step",
+  targetAudience: "beginner",
+  tone: "friendly",
+  length: "brief",
+  keyTopics: "",
+  brandGuidelines: "",
+  language: "no",
+};
 
 interface UploadedContent {
   type: "url" | "file" | "audio";
@@ -44,39 +49,11 @@ interface UploadedContent {
 }
 
 export function ContentTrainingPanel({ teamId, onSuccess }: ContentTrainingPanelProps) {
-  const { defaults, autoApplyDefaults, getDefaultBrandGuideline } = useTrainAI();
   const [step, setStep] = useState<Step>("upload");
   const [uploadedContent, setUploadedContent] = useState<UploadedContent[]>([]);
   const [questionnaireAnswers, setQuestionnaireAnswers] = useState<QuestionnaireAnswers | null>(null);
   const [generatedDocument, setGeneratedDocument] = useState<string>("");
   const [isGenerating, setIsGenerating] = useState(false);
-  const [customizeMode, setCustomizeMode] = useState(false); // when true, show full questionnaire even if defaults available
-
-  const hasCompleteDefaults = useMemo(() => {
-    return !!(
-      defaults?.outputType &&
-      defaults?.targetAudience &&
-      defaults?.tone &&
-      defaults?.length
-    );
-  }, [defaults]);
-
-  const canSkipToGenerate = autoApplyDefaults && hasCompleteDefaults;
-
-  const buildAnswersFromDefaults = useCallback((): QuestionnaireAnswers => {
-    const d = defaults!;
-    const defaultGuideline = getDefaultBrandGuideline();
-    return {
-      outputType: d.outputType!,
-      customOutputType: d.customOutputType,
-      targetAudience: d.targetAudience!,
-      tone: d.tone!,
-      length: d.length!,
-      keyTopics: d.keyTopics ?? "",
-      brandGuidelines: defaultGuideline?.content ?? "",
-      language: d.language,
-    };
-  }, [defaults, getDefaultBrandGuideline]);
 
   const handleContentAdded = (content: UploadedContent) => {
     setUploadedContent((prev) => [...prev, content]);
@@ -272,45 +249,8 @@ export function ContentTrainingPanel({ teamId, onSuccess }: ContentTrainingPanel
     }
   };
 
-  const canProceedToQuestionnaire = uploadedContent.length > 0;
-
   return (
     <div className="space-y-6">
-      {/* Step Indicator */}
-      <div className="flex items-center gap-2 mb-6">
-        {["upload", "questionnaire", "preview"].map((s, index) => (
-          <React.Fragment key={s}>
-            <div
-              className={cn(
-                "flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-colors",
-                step === s
-                  ? "bg-primary text-primary-foreground"
-                  : index < ["upload", "questionnaire", "preview"].indexOf(step)
-                  ? "bg-primary/20 text-primary"
-                  : "bg-muted text-muted-foreground"
-              )}
-            >
-              <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-xs">
-                {index + 1}
-              </span>
-              <span className="hidden sm:inline">
-                {s === "upload" ? "Add Content" : s === "questionnaire" ? "Configure" : "Review"}
-              </span>
-            </div>
-            {index < 2 && (
-              <div
-                className={cn(
-                  "h-px w-8 transition-colors",
-                  index < ["upload", "questionnaire", "preview"].indexOf(step)
-                    ? "bg-primary"
-                    : "bg-border"
-                )}
-              />
-            )}
-          </React.Fragment>
-        ))}
-      </div>
-
       <AnimatePresence mode="wait">
         {step === "upload" && (
           <motion.div
@@ -329,79 +269,14 @@ export function ContentTrainingPanel({ teamId, onSuccess }: ContentTrainingPanel
             {uploadedContent.length > 0 && (
               <div className="mt-6 flex justify-end">
                 <Button
-                  onClick={() => setStep("questionnaire")}
-                  disabled={!canProceedToQuestionnaire}
+                  onClick={() => void handleQuestionnaireComplete(DRAFT_ANSWERS)}
+                  disabled={isGenerating}
                   className="gap-2"
                 >
-                  Continue
-                  <ArrowRight className="h-4 w-4" />
+                  {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  Skriv utkast
                 </Button>
               </div>
-            )}
-          </motion.div>
-        )}
-
-        {step === "questionnaire" && (
-          <motion.div
-            key="questionnaire"
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 20 }}
-            transition={{ duration: 0.2 }}
-          >
-            <div className="mb-4">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setCustomizeMode(false);
-                  setStep("upload");
-                }}
-                className="gap-2"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back to Content
-              </Button>
-            </div>
-
-            {canSkipToGenerate && !customizeMode ? (
-              <div className="space-y-6">
-                <div className="rounded-xl border border-border/60 bg-muted/20 p-6 space-y-4">
-                  <h3 className="text-lg font-medium text-foreground">
-                    Use your saved defaults or customize
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    You have default settings enabled. Generate now with one click, or open the full configuration to change output type, audience, tone, and more.
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                    <Button
-                      onClick={() => handleQuestionnaireComplete(buildAnswersFromDefaults())}
-                      disabled={isGenerating}
-                      className="gap-2 flex-1"
-                    >
-                      {isGenerating ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Sparkles className="h-4 w-4" />
-                      )}
-                      Use defaults & generate
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => setCustomizeMode(true)}
-                      className="gap-2 flex-1"
-                    >
-                      <Settings2 className="h-4 w-4" />
-                      Customize
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <OutputQuestionnaire
-                onComplete={handleQuestionnaireComplete}
-                contentSummary={uploadedContent.map((c) => c.name).join(", ")}
-              />
             )}
           </motion.div>
         )}
@@ -418,12 +293,12 @@ export function ContentTrainingPanel({ teamId, onSuccess }: ContentTrainingPanel
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setStep("questionnaire")}
+                onClick={() => setStep("upload")}
                 className="gap-2"
                 disabled={isGenerating}
               >
                 <ArrowLeft className="h-4 w-4" />
-                Back to Configure
+                Tilbake
               </Button>
             </div>
             <DocumentPreview

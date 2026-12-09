@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTeamContext, requireTeamContext } from "@/lib/connectors/team-context";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { googleOAuthClient } from "@/lib/connectors/google";
 import { microsoftOAuthClient } from "@/lib/connectors/microsoft-sync";
 import { isConnectorProvider } from "@/lib/connectors/types";
@@ -12,8 +13,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const ctx = await requireTeamContext(req, { admin: true });
+  const ctx = await requireTeamContext(req);
   if (!isTeamContext(ctx)) return ctx;
+  const admin = createSupabaseAdminClient();
 
   const body = (await req.json()) as {
     provider?: string;
@@ -37,7 +39,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { error: upsertErr } = await ctx.supabase.from("integration_accounts").upsert(
+    const { error: upsertErr } = await admin.from("integration_accounts").upsert(
       {
         team_id: ctx.teamId,
         provider: "google_drive",
@@ -50,7 +52,7 @@ export async function POST(req: NextRequest) {
     );
     if (upsertErr) return NextResponse.json({ error: upsertErr.message }, { status: 500 });
 
-    await ctx.supabase.from("data_connectors").upsert(
+    await admin.from("data_connectors").upsert(
       {
         team_id: ctx.teamId,
         provider: "google_drive",
@@ -90,7 +92,7 @@ export async function POST(req: NextRequest) {
   }
 
   const redirectUri = `${origin}/api/integrations/microsoft/callback`;
-  const { error: upsertErr } = await ctx.supabase.from("integration_accounts").upsert(
+  const { error: upsertErr } = await admin.from("integration_accounts").upsert(
     {
       team_id: ctx.teamId,
       provider: "microsoft",
@@ -103,7 +105,7 @@ export async function POST(req: NextRequest) {
   );
   if (upsertErr) return NextResponse.json({ error: upsertErr.message }, { status: 500 });
 
-  await ctx.supabase.from("data_connectors").upsert(
+  await admin.from("data_connectors").upsert(
     {
       team_id: ctx.teamId,
       provider: "microsoft",

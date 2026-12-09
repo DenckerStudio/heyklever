@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
+import { rewriteN8nWebhookUrl } from "@/lib/n8n-urls";
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes for AI generation
@@ -131,7 +132,10 @@ export async function POST(req: NextRequest) {
     }));
 
     // Check for n8n webhook for AI generation
-    const webhookUrl = process.env.N8N_TRAIN_AI_GENERATE_WEBHOOK_URL || "https://n8n.dencker.no/webhook/guide_expert";
+    const webhookUrl = rewriteN8nWebhookUrl(
+      process.env.N8N_TRAIN_AI_GENERATE_WEBHOOK_URL,
+      "/webhook/train-ai-generate"
+    );
 
     if (webhookUrl) {
       try {
@@ -208,8 +212,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Fallback: Generate a placeholder document
-    const placeholderDocument = generatePlaceholderDocument(answers, content);
+    const placeholderDocument = await generatePlaceholderDocument(content);
 
     return NextResponse.json({
       success: true,
@@ -307,47 +310,53 @@ async function saveToHistory(
   }
 }
 
-// Generate a placeholder document when AI is not available
-function generatePlaceholderDocument(
-  answers: QuestionnaireAnswers,
-  content: ContentItem[]
-): string {
-  const outputTypeMap: Record<string, string> = {
-    "user-manual": "User Manual",
-    "documentation": "Documentation",
-    "step-by-step": "Step-by-Step Guide",
-    "blog-post": "Blog Post",
-    "custom": answers.customOutputType || "Document",
-  };
+async function generatePlaceholderDocument(content: ContentItem[]): Promise<string> {
+  const excerpts: string[] = [];
+  for (const item of content) {
+    const provided = item.content?.trim() ?? "";
+    if (provided) excerpts.push(provided);
+    if (item.file) {
+      const name = item.file.name.toLowerCase();
+      const isText = item.file.type.startsWith("text/") || name.endsWith(".txt") || name.endsWith(".md");
+      if (isText) {
+        const fileText = (await item.file.text()).trim();
+        if (fileText && fileText !== provided) excerpts.push(fileText);
+      }
+    }
+  }
+  const lines = excerpts
+    .join("\n")
+    .slice(0, 4000)
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  const steps = lines.length > 0 ? lines : ["Skriv stegene fra kilden her."];
+  const title = (content[0]?.name || "Utkast").replace(/\.[^.]+$/, "");
+  const sources = content.map((item) => item.name).filter(Boolean).join(", ") || "Kilden";
 
-  const title = outputTypeMap[answers.outputType];
-  const sources = content.map((c) => `- ${c.name}`).join("\n");
-
-  return `# ${title}
-
-## Overview
-
-This document was generated from the following sources:
-${sources}
-
-## Introduction
-
-[This section would contain an introduction based on your source content]
-
-## Main Content
-
-[This section would contain the main body of your ${title.toLowerCase()}, structured according to your preferences:
-- Target audience: ${answers.targetAudience}
-- Tone: ${answers.tone}
-- Length: ${answers.length}]
-
-${answers.keyTopics ? `### Key Topics\n\n${answers.keyTopics.split(',').map(t => `- ${t.trim()}`).join('\n')}\n\n` : ""}
-
-## Conclusion
-
-[This section would summarize the key points]
-
+  return `---
+title: ${title}
+intent: how_to
+audience: kiosk
+systems: []
+aliases: []
+language: no
+visibility: public
 ---
 
-*Note: This is a placeholder document. Connect your AI service to generate actual content.*`;
+# ${title}
+
+## Gjelder
+Utkast fra ${sources}.
+
+## Svar
+${steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}
+
+## Ikke dette
+- Ikke legg til steg som ikke står i kilden.
+
+## Kilder
+${sources}
+`;
 }

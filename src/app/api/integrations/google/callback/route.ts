@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { googleOAuthClient } from "@/lib/connectors/google";
 import { ensureDataConnector } from "@/lib/connectors/ensure";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(req: NextRequest) {
   try {
@@ -35,11 +36,12 @@ export async function GET(req: NextRequest) {
       .eq("user_id", user.id)
       .single();
 
-    if (!member || (member.role !== "owner" && member.role !== "admin")) {
+    if (!member) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const { data: account } = await supabase
+    const admin = createSupabaseAdminClient();
+    const { data: account } = await admin
       .from("integration_accounts")
       .select("*")
       .eq("team_id", teamId)
@@ -92,7 +94,7 @@ export async function GET(req: NextRequest) {
     }
 
     const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
-    const { data: saved, error: saveError } = await supabase
+    const { data: saved, error: saveError } = await admin
       .from("integration_accounts")
       .upsert(
         {
@@ -117,7 +119,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: saveError?.message || "Failed to save account" }, { status: 500 });
     }
 
-    await ensureDataConnector(supabase, {
+    await ensureDataConnector(admin, {
       teamId,
       provider: "google_drive",
       integrationAccountId: saved.id,

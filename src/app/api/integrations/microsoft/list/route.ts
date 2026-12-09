@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { callMicrosoftGraph } from "@/lib/integrations/microsoft";
 
 export async function GET(req: NextRequest) {
@@ -34,6 +35,8 @@ export async function GET(req: NextRequest) {
     if (!member) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const graph = createSupabaseAdminClient();
 
     let endpoint = "";
     let dataProp = "value";
@@ -90,7 +93,7 @@ export async function GET(req: NextRequest) {
         // Let's list its children directly.
         // First get the folder
         try {
-            const folder = await callMicrosoftGraph(supabase, teamId, `/teams/${teamIdParam}/channels/${id}/filesFolder`);
+            const folder = await callMicrosoftGraph(graph, teamId, `/teams/${teamIdParam}/channels/${id}/filesFolder`);
             // Then list children
             endpoint = `/drives/${folder.parentReference.driveId}/items/${folder.id}/children`;
         } catch (e) {
@@ -122,7 +125,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: "Invalid type" }, { status: 400 });
     }
 
-    const response = await callMicrosoftGraph(supabase, teamId, endpoint);
+    const response = await callMicrosoftGraph(graph, teamId, endpoint);
     
     // Normalize response if needed
     // Graph returns { value: [] } usually

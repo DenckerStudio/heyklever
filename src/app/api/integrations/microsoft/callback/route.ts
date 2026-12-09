@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ensureDataConnector } from "@/lib/connectors/ensure";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(req: NextRequest) {
   try {
@@ -46,11 +47,12 @@ export async function GET(req: NextRequest) {
       .eq("user_id", user.id)
       .single();
 
-    if (!member || (member.role !== "owner" && member.role !== "admin")) {
+    if (!member) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const { data: account } = await supabase
+    const admin = createSupabaseAdminClient();
+    const { data: account } = await admin
       .from("integration_accounts")
       .select("*")
       .eq("team_id", teamId)
@@ -105,7 +107,7 @@ export async function GET(req: NextRequest) {
     // 4. Update integration account
     const expiresAt = new Date(Date.now() + data.expires_in * 1000).toISOString();
     
-    await supabase
+    await admin
       .from("integration_accounts")
       .update({
         access_token: data.access_token,
@@ -119,7 +121,7 @@ export async function GET(req: NextRequest) {
       })
       .eq("id", account.id);
 
-    await ensureDataConnector(supabase, {
+    await ensureDataConnector(admin, {
       teamId,
       provider: "microsoft",
       integrationAccountId: account.id,
