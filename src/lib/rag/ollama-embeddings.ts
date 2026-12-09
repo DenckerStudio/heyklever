@@ -2,7 +2,7 @@ import { kioskEmbedWebhookUrl } from "@/lib/n8n-urls";
 
 const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL?.trim() || "embeddinggemma:latest";
 const LOCAL_EMBED_TIMEOUT_MS = 8_000;
-const N8N_EMBED_TIMEOUT_MS = 90_000;
+const N8N_EMBED_TIMEOUT_MS = 20_000;
 
 function ollamaBaseUrl(): string | null {
   const configured = process.env.OLLAMA_BASE_URL?.trim().replace(/\/+$/, "");

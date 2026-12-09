@@ -48,14 +48,20 @@ export function parseKleverRagResponse(payload: unknown): {
     asRecord(record.json) ??
     record;
 
-  const answer =
-    kleverRagAnswerText(record) ||
-    kleverRagAnswerText(nested) ||
-    "I'm processing your request...";
+  const answer = kleverRagAnswerText(record) || kleverRagAnswerText(nested);
 
   return {
     answer,
     sources: nested.sources ?? record.sources,
     follow_up_suggestions: nested.follow_up_suggestions ?? record.follow_up_suggestions,
   };
+}
+
+const UNUSABLE_ANSWER =
+  /rag system is temporarily unavailable|i'm processing your request|i'd be happy to help you with that|that's a great question|i can help you with that|thank you for your question/i;
+
+export function kleverRagAnswerIsUsable(answer: string): boolean {
+  const text = answer.replace(/\s+/g, " ").trim();
+  if (text.length < 12) return false;
+  return !UNUSABLE_ANSWER.test(text);
 }

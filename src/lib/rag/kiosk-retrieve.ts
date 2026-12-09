@@ -4,8 +4,8 @@ import { searchTeamVectors, type LiveSearchHit } from "@/lib/rag/supabase-vector
 
 const MIN_SCORE = 0.72;
 const MAX_HITS = 6;
-const EXPAND_TIMEOUT_MS = 45_000;
-const RERANK_TIMEOUT_MS = 25_000;
+const EXPAND_TIMEOUT_MS = 12_000;
+const RERANK_TIMEOUT_MS = 12_000;
 
 interface QueryExpansion {
   keywords: string[];
@@ -140,9 +140,8 @@ export async function retrieveKioskSolutions(input: {
   const primary = await searchTeamVectors({ ...searchInput, query });
   for (const hit of primary) rememberHit(hits, seen, hit);
 
-  const strongHit = hits.some((hit) => hit.score >= MIN_SCORE);
-  if (strongHit && hits.length >= 3 && !input.retry) {
-    return rerankHits(query, language, hits.slice(0, MAX_HITS));
+  if (!input.retry) {
+    return hits.slice(0, MAX_HITS);
   }
 
   const expansion = await expandQuery(query, language);
@@ -166,4 +165,18 @@ export async function retrieveKioskSolutions(input: {
 
   hits.sort((a, b) => b.score - a.score);
   return rerankHits(query, language, hits.slice(0, MAX_HITS));
+}
+
+export function formatKioskAnswer(hits: LiveSearchHit[], language: "no" | "en"): string {
+  if (hits.length === 0) {
+    return language === "en"
+      ? "I don't have enough evidence in the indexed documents to answer this."
+      : "Jeg finner ikke nok treff i kunnskapsbasen til å svare på det.";
+  }
+
+  const lines = hits.slice(0, 4).map((hit) => `• ${hit.fileName}: ${hit.snippet}`);
+  if (language === "en") {
+    return `Based on the knowledge base:\n\n${lines.join("\n\n")}`;
+  }
+  return `Basert på kunnskapsbasen:\n\n${lines.join("\n\n")}`;
 }
