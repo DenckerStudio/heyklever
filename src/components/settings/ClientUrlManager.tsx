@@ -24,7 +24,9 @@ import {
   Type,
   FolderOpen,
   ChevronDown,
+  MapPin,
 } from "lucide-react";
+import { PILOT_DESK } from "@/lib/kiosk/pilot";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -63,6 +65,12 @@ export interface ClientUrlSettings {
   allowedFileIds?: string[];
   allowedBindingIds?: string[];
   interfaceMode?: "chat" | "whisper_kiosk";
+  locationId?: string;
+  building?: string;
+  supportTier?: string;
+  escalationQueue?: string;
+  privacyTimeoutSec?: number;
+  allowedIntents?: string[];
 }
 
 interface ClientUrl {
@@ -1030,6 +1038,57 @@ function ClientUrlCard({
                     </SettingRow>
                   </div>
                 </SettingsSection>
+
+                {settings.interfaceMode === "whisper_kiosk" && (
+                  <SettingsSection title="Walk-up desk" icon={MapPin} defaultOpen>
+                    <p className="text-xs text-muted-foreground">
+                      Pilot desk preset uses Oslo HQ floor 1, tier-1, and a 90 second privacy clear.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isUpdating}
+                      onClick={() => {
+                        const next = {
+                          locationId: PILOT_DESK.locationId,
+                          building: PILOT_DESK.building,
+                          supportTier: PILOT_DESK.supportTier,
+                          escalationQueue: PILOT_DESK.escalationQueue,
+                          privacyTimeoutSec: PILOT_DESK.privacyTimeoutSec,
+                          language: PILOT_DESK.language,
+                        };
+                        setSettings((prev) => ({ ...prev, ...next }));
+                        void saveSettings(next);
+                      }}
+                    >
+                      Apply pilot desk
+                    </Button>
+                    {(
+                      [
+                        ["locationId", "Location id", "oslo-hq-floor1"],
+                        ["building", "Building", "Oslo HQ"],
+                        ["supportTier", "Support tier", "tier-1"],
+                        ["escalationQueue", "Escalation queue", "it-walkup"],
+                      ] as const
+                    ).map(([key, label, placeholder]) => (
+                      <div key={key} className="space-y-1">
+                        <label className="text-sm font-medium">{label}</label>
+                        <Input
+                          value={settings[key] || ""}
+                          placeholder={placeholder}
+                          className="h-9 text-sm"
+                          onChange={(event) =>
+                            setSettings((prev) => ({ ...prev, [key]: event.target.value }))
+                          }
+                          onBlur={(event) => {
+                            void saveSettings({ [key]: event.target.value.trim() });
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </SettingsSection>
+                )}
 
                 <SettingsSection title="Knowledge access" icon={FolderOpen} defaultOpen>
                   <div className="space-y-4">

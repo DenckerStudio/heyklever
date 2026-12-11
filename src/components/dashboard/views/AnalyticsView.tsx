@@ -5,6 +5,7 @@ import { KnowledgeBaseView } from "@/components/dashboard/analytics/KnowledgeBas
 import { ConfidenceAnalyticsView } from "@/components/dashboard/analytics/ConfidenceAnalyticsView";
 import { ResponseQualityAnalyticsView } from "@/components/dashboard/analytics/ResponseQualityAnalyticsView";
 import { HealthView } from "@/components/knowledge/HealthView";
+import { KioskDeflectionView } from "@/components/dashboard/analytics/KioskDeflectionView";
 import {
   Loader2,
   Database,
@@ -17,12 +18,13 @@ import {
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
-type TabId = "knowledge" | "quality" | "recommendations";
+type TabId = "knowledge" | "quality" | "recommendations" | "kiosk";
 
 const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; description: string }[] = [
   { id: "knowledge", label: "Knowledge Base", icon: Database, description: "Topics, documents & insights" },
   { id: "quality", label: "Quality", icon: BarChart3, description: "Confidence & response metrics" },
   { id: "recommendations", label: "Health", icon: Lightbulb, description: "Knowledge gaps" },
+  { id: "kiosk", label: "Walk-up", icon: Activity, description: "Deflection, locations, and kiosk health" },
 ];
 
 export function AnalyticsView() {
@@ -143,6 +145,18 @@ export function AnalyticsView() {
                 <ResponseQualityAnalyticsView teamId={teamId} />
               </QualitySection>
             </div>
+          </motion.div>
+        )}
+
+        {activeTab === "kiosk" && (
+          <motion.div
+            key="kiosk"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.25 }}
+            className="h-full overflow-y-auto"
+          >
+            <KioskDeflectionView />
           </motion.div>
         )}
 
