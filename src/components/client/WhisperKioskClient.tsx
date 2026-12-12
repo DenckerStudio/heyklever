@@ -3,11 +3,17 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, BrainCircuit } from 'lucide-react';
-import { Visualizer } from '@/components/client/kiosk/Visualizer';
+import { KioskIdentityPanel } from '@/components/client/kiosk/KioskIdentityPanel';
 import {
-  KioskSolutionsPanel,
-  type KioskSolution,
-} from '@/components/client/kiosk/KioskSolutionsPanel';
+  KioskRunbookStepper,
+  type KioskRunbookView,
+} from '@/components/client/kiosk/KioskRunbookStepper';
+import { KioskSolutionsPanel, type KioskSolution } from '@/components/client/kiosk/KioskSolutionsPanel';
+import { useKioskVisit } from '@/components/client/kiosk/useKioskVisit';
+import { Visualizer } from '@/components/client/kiosk/Visualizer';
+import { kioskCopy } from '@/lib/kiosk/copy';
+import { parseNumberedSteps, type KioskIntent } from '@/lib/kiosk/intents';
+import { speakKioskText, stopKioskSpeech } from '@/lib/kiosk/speech';
 
 interface WhisperSegment {
   text?: string;
@@ -26,7 +32,14 @@ interface WhisperMessage {
 interface IntentResult {
   shouldSearch?: boolean;
   searchQuery?: string;
-  intent?: string;
+  intent?: KioskIntent;
+  urgency?: 'low' | 'normal' | 'high';
+  suggestedRunbookIds?: string[];
+}
+
+interface AttemptedStep {
+  title: string;
+  result: string;
 }
 
 function extractWhisperText(data: WhisperMessage): string {
@@ -64,6 +77,8 @@ export interface WhisperKioskClientProps {
   language?: ClientLanguage;
   fileAccessMode?: FileAccessMode;
   allowedFileIds?: string[];
+  locationId?: string;
+  building?: string;
 }
 
 const ENERGY_THRESHOLD = 0.01;
@@ -105,7 +120,10 @@ export function WhisperKioskClient({
   language = 'no',
   fileAccessMode = 'all_public',
   allowedFileIds,
+  locationId,
+  building,
 }: WhisperKioskClientProps) {
+  const copy = kioskCopy(language);
   const [isRecording, setIsRecording] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [transcript, setTranscript] = useState<string>('');
@@ -120,6 +138,19 @@ export function WhisperKioskClient({
   const [popularHits, setPopularHits] = useState<KioskSolution[]>([]);
   const [popularLoading, setPopularLoading] = useState(true);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const [intent, setIntent] = useState<KioskIntent | null>(null);
+  const [runbook, setRunbook] = useState<KioskRunbookView | null>(null);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [stepFails, setStepFails] = useState<Record<string, number>>({});
+  const [attemptedSteps, setAttemptedSteps] = useState<AttemptedStep[]>([]);
+  const [muted, setMuted] = useState(false);
+  const [resolvedVisit, setResolvedVisit] = useState(false);
+  const [whisperReadyMs, setWhisperReadyMs] = useState<number | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const whisperStartedAtRef = useRef<number | null>(null);
+  const mutedRef = useRef(false);
+  const runbookRef = useRef<KioskRunbookView | null>(null);
+  const [escalateError, setEscalateError] = useState<string | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -134,6 +165,21 @@ export function WhisperKioskClient({
   const lastSearchQueryRef = useRef<string>('');
   const serverReadyRef = useRef(false);
   const requestIntentRef = useRef<(text: string, immediate: boolean) => void>(() => {});
+  const privacyResetRef = useRef<() => void>(() => {});
+  const onPrivacyTimeout = useCallback(() => {
+    privacyResetRef.current();
+  }, []);
+
+  const visit = useKioskVisit({
+    teamId,
+    clientCode,
+    language,
+    whisperReady: isReady,
+    whisperReadyMs,
+    lastError,
+    onPrivacyTimeout,
+  });
+  const { patch, armPrivacyTimer } = visit;
 
   const showingFound = isSearching || liveSearched || liveHits.length > 0;
   const panelMode = showingFound ? 'found' : 'popular';
@@ -228,6 +274,8 @@ export function WhisperKioskClient({
           const answer =
             data?.response?.answer ?? data?.output ?? data?.reply ?? 'Ingen tekstsvar mottatt.';
           setN8nResponse(answer);
+          void patch({ answer, transcript: trimmed });
+          if (!mutedRef.current && !runbookRef.current) speakKioskText(answer, language);
         })
         .catch((err: unknown) => {
           if (isAbortError(err) || chatAbortRef.current !== chatController) return;
@@ -238,7 +286,35 @@ export function WhisperKioskClient({
           if (chatAbortRef.current === chatController) setIsProcessingRAG(false);
         });
     },
-    [allowedFileIds, clientCode, fileAccessMode, language, teamId]
+    [allowedFileIds, clientCode, fileAccessMode, language, patch, teamId]
+  );
+
+  const loadRunbook = useCallback(
+    (nextIntent: KioskIntent) => {
+      if (nextIntent === 'other') {
+        runbookRef.current = null;
+        setRunbook(null);
+        return;
+      }
+      fetch('/api/client/kiosk-runbooks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId, clientCode, language, intent: nextIntent }),
+      })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const data = (await response.json()) as { runbooks?: KioskRunbookView[] };
+          const next = data.runbooks?.[0] ?? null;
+          runbookRef.current = next;
+          setRunbook(next);
+          setStepIndex(0);
+          setStepFails({});
+        })
+        .catch((err: unknown) => {
+          console.error('kiosk-runbooks error:', err);
+        });
+    },
+    [clientCode, language, teamId],
   );
 
   const requestIntent = useCallback(
@@ -272,6 +348,15 @@ export function WhisperKioskClient({
             if (!response.ok || intentAbortRef.current !== controller) return;
             const data = (await response.json()) as IntentResult;
             lastCompletedIntentRef.current = trimmed;
+            if (data.intent) {
+              setIntent(data.intent);
+              void patch({
+                intent: data.intent,
+                urgency: data.urgency,
+                transcript: trimmed,
+              });
+              void loadRunbook(data.intent);
+            }
             if (data.shouldSearch && data.searchQuery) {
               runSearch(data.searchQuery);
             }
@@ -291,7 +376,7 @@ export function WhisperKioskClient({
       }
       intentTimerRef.current = setTimeout(run, INTENT_DELAY);
     },
-    [clientCode, language, runSearch, teamId]
+    [clientCode, language, loadRunbook, patch, runSearch, teamId]
   );
 
   useEffect(() => {
@@ -312,6 +397,7 @@ export function WhisperKioskClient({
 
       const wsUrl = process.env.NEXT_PUBLIC_WHISPER_WS_URL || DEFAULT_WHISPER_URL;
       try {
+        whisperStartedAtRef.current = Date.now();
         const ws = new WebSocket(wsUrl);
         ws.binaryType = 'arraybuffer';
         socketRef.current = ws;
@@ -343,11 +429,17 @@ export function WhisperKioskClient({
             if (data.message === 'SERVER_READY') {
               serverReadyRef.current = true;
               setIsReady(true);
+              if (whisperStartedAtRef.current) {
+                setWhisperReadyMs(Date.now() - whisperStartedAtRef.current);
+              }
+              setLastError(null);
               finish();
               return;
             }
             if (data.status === 'ERROR') {
-              console.error('Whisper server error:', data.message ?? data);
+              const message = data.message ?? 'Whisper error';
+              console.error('Whisper server error:', message);
+              setLastError(message);
               return;
             }
 
@@ -414,6 +506,13 @@ export function WhisperKioskClient({
     setIsSearching(false);
     lastSearchQueryRef.current = '';
     lastCompletedIntentRef.current = '';
+    runbookRef.current = null;
+    setRunbook(null);
+    setIntent(null);
+    setStepIndex(0);
+    setAttemptedSteps([]);
+    setResolvedVisit(false);
+    stopKioskSpeech();
   };
 
   const startRecording = async () => {
@@ -428,6 +527,8 @@ export function WhisperKioskClient({
       setN8nResponse(null);
       setFinalTranscript('');
       setIsProcessingRAG(false);
+      await visit.ensureSession();
+      visit.armPrivacyTimer();
       await initWebSocket();
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -510,8 +611,79 @@ export function WhisperKioskClient({
     setAnalyser(null);
   };
 
-  const showAnswer = isProcessingRAG || Boolean(n8nResponse);
+  privacyResetRef.current = () => {
+    stopRecording();
+    clearSearchResults();
+  };
+
+  const recordStep = (title: string, result: string) => {
+    const next = [...attemptedSteps, { title, result }];
+    setAttemptedSteps(next);
+    void visit.patch({ attemptedSteps: next, intent });
+    return next;
+  };
+
+  const handleStepWorked = () => {
+    if (!runbook) return;
+    const step = runbook.steps[stepIndex];
+    if (!step) return;
+    visit.armPrivacyTimer();
+    const next = recordStep(step.title, 'worked');
+    const last = stepIndex >= runbook.steps.length - 1;
+    if (last) {
+      setResolvedVisit(true);
+      void visit.patch({ status: 'resolved', feedback: 'resolved', attemptedSteps: next });
+      if (!mutedRef.current) speakKioskText(copy.resolved, language);
+      return;
+    }
+    setStepIndex((current) => current + 1);
+  };
+
+  const handleStepFailed = () => {
+    if (!runbook) return;
+    const step = runbook.steps[stepIndex];
+    if (!step) return;
+    visit.armPrivacyTimer();
+    const fails = (stepFails[step.id] ?? 0) + 1;
+    setStepFails((current) => ({ ...current, [step.id]: fails }));
+    recordStep(step.title, fails >= 2 ? 'escalated' : 'retry');
+    if (fails >= 2) {
+      void visit.escalate().catch((err: unknown) => {
+        setEscalateError(err instanceof Error ? err.message : 'Escalation failed');
+      });
+      return;
+    }
+  };
+
+  const handleEscalate = () => {
+    visit.armPrivacyTimer();
+    setEscalateError(null);
+    void visit.escalate().catch((err: unknown) => {
+      setEscalateError(err instanceof Error ? err.message : 'Escalation failed');
+    });
+  };
+
+  const showAnswer = isProcessingRAG || Boolean(n8nResponse) || Boolean(runbook);
+  const numberedSteps = n8nResponse && !runbook ? parseNumberedSteps(n8nResponse) : [];
+  const identityBlocked = Boolean(runbook?.requiresIdentity && !visit.requester?.email);
   const idleLayout = !isRecording && !showAnswer;
+
+  useEffect(() => {
+    mutedRef.current = muted;
+    runbookRef.current = runbook;
+  }, [muted, runbook]);
+
+  useEffect(() => {
+    if (!showAnswer) return;
+    armPrivacyTimer();
+  }, [armPrivacyTimer, showAnswer]);
+
+  useEffect(() => {
+    if (!runbook || muted || identityBlocked) return;
+    const step = runbook.steps[stepIndex];
+    if (!step) return;
+    speakKioskText(`${step.title}. ${step.detail}`, language);
+  }, [identityBlocked, language, muted, runbook, stepIndex]);
 
   return (
     <div className="h-[100dvh] bg-[#050505] text-white flex flex-col overflow-hidden font-sans">
@@ -522,7 +694,10 @@ export function WhisperKioskClient({
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight uppercase">{displayName}</h1>
-            <p className="text-xs text-white/40 font-mono tracking-widest">Whisper kiosk · {teamName}</p>
+            <p className="text-xs text-white/40 font-mono tracking-widest">
+              {building || locationId ? `${copy.location} ${building || locationId} · ` : ''}
+              {teamName}
+            </p>
           </div>
         </div>
         <div className="flex gap-3">
@@ -536,6 +711,18 @@ export function WhisperKioskClient({
             <div className={`w-2 h-2 rounded-full ${isReady ? 'bg-emerald-500' : 'bg-red-500/80'}`} />
             <span className="text-[10px] font-bold uppercase tracking-widest">Live</span>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMuted((current) => {
+                if (!current) stopKioskSpeech();
+                return !current;
+              });
+            }}
+            className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest"
+          >
+            {muted ? copy.speak : copy.mute}
+          </button>
         </div>
       </header>
 
@@ -546,7 +733,7 @@ export function WhisperKioskClient({
           }`}
         >
           <AnimatePresence mode="wait">
-            {!isRecording ? (
+            {!isRecording && !showAnswer ? (
               <motion.div
                 key="idle"
                 initial={{ opacity: 0, y: 20 }}
@@ -562,10 +749,8 @@ export function WhisperKioskClient({
                   </div>
                 </div>
                 <div className="space-y-3 text-center">
-                  <h2 className="text-3xl sm:text-5xl font-light tracking-tight">Trykk for å snakke</h2>
-                  <p className="text-white/60 text-base sm:text-lg font-light">
-                    Tale transkriberes lokalt og sendes til {displayName}.
-                  </p>
+                  <h2 className="text-3xl sm:text-5xl font-light tracking-tight">{copy.tap}</h2>
+                  <p className="text-white/60 text-base sm:text-lg font-light">{copy.hint}</p>
                 </div>
               </motion.div>
             ) : (
@@ -577,16 +762,16 @@ export function WhisperKioskClient({
               >
                 <div className="text-center mb-8">
                   <p className="text-emerald-400 font-mono text-sm tracking-[0.3em] uppercase mb-4">
-                    Lytter…
+                    {copy.listening}
                   </p>
                   <Visualizer analyser={analyser} isActive={isRecording} />
                 </div>
                 <div className="bg-[#0F0F0F] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">
                   <p className="text-xl sm:text-2xl leading-relaxed font-medium min-h-[4rem]">
-                    {transcript || <span className="text-white/40 italic">Lytter…</span>}
+                    {transcript || <span className="text-white/40 italic">{copy.listening}</span>}
                   </p>
                   {isUnderstanding && (
-                    <p className="mt-4 text-sm text-emerald-200/80">Forstår forespørselen…</p>
+                    <p className="mt-4 text-sm text-emerald-200/80">{copy.understanding}</p>
                   )}
                 </div>
                 <button
@@ -595,7 +780,7 @@ export function WhisperKioskClient({
                   className="mt-10 px-8 py-3 bg-white/5 text-white/80 rounded-full border border-white/10 hover:bg-white/10 flex items-center gap-3 mx-auto text-sm font-medium uppercase tracking-widest"
                 >
                   <MicOff className="w-4 h-4" />
-                  Stopp
+                  {copy.stop}
                 </button>
               </motion.div>
             )}
@@ -607,24 +792,90 @@ export function WhisperKioskClient({
               {isProcessingRAG ? (
                 <div className="flex items-center gap-4 text-emerald-200/80">
                   <div className="w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
-                  <p className="text-sm">Behandler forespørselen…</p>
+                  <p className="text-sm">{copy.processing}</p>
                 </div>
               ) : (
                 <div className="flex gap-4">
                   <BrainCircuit className="w-8 h-8 text-emerald-400 shrink-0" />
                   <div className="text-lg sm:text-2xl text-white leading-relaxed">
-                    <TypewriterText text={n8nResponse || ''} />
+                    <TypewriterText text={runbook?.title || n8nResponse || ''} />
                   </div>
                 </div>
               )}
+              {numberedSteps.length > 0 && (
+                <ol className="mt-6 space-y-4">
+                  {numberedSteps.map((step) => (
+                    <li key={step.title} className="text-2xl sm:text-4xl leading-snug">
+                      <span className="text-emerald-300">{step.title}. </span>
+                      {step.detail}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {(runbook?.requiresIdentity || visit.requester || visit.challenge) && (
+                <div className="mt-6">
+                  <KioskIdentityPanel
+                    language={language}
+                    requester={visit.requester}
+                    challenge={visit.challenge}
+                    error={visit.identityError}
+                    onStart={() => {
+                      visit.armPrivacyTimer();
+                      void visit.startIdentity();
+                    }}
+                  />
+                </div>
+              )}
+              {runbook && !isProcessingRAG && (
+                <KioskRunbookStepper
+                  runbook={runbook}
+                  stepIndex={stepIndex}
+                  language={language}
+                  blocked={identityBlocked}
+                  onWorked={handleStepWorked}
+                  onFailed={handleStepFailed}
+                  onEscalate={handleEscalate}
+                />
+              )}
+              {resolvedVisit && (
+                <p className="mt-4 text-lg text-emerald-200">{copy.resolved}</p>
+              )}
+              {visit.ticket && (
+                <p className="mt-4 text-sm text-amber-100">
+                  {copy.ticket}: {visit.ticket.ticketId}
+                </p>
+              )}
+              {escalateError && <p className="mt-4 text-sm text-amber-200">{escalateError}</p>}
               {!isProcessingRAG && (
-                <div className="mt-8 flex justify-end">
+                <div className="mt-8 flex flex-wrap justify-end gap-3">
+                  {!runbook && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void visit.patch({ status: 'resolved', feedback: 'resolved' });
+                          setResolvedVisit(true);
+                        }}
+                        className="rounded-full bg-emerald-500 px-5 py-2 text-xs font-semibold uppercase tracking-widest text-black"
+                      >
+                        {copy.resolved}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleEscalate}
+                        disabled={visit.escalating}
+                        className="rounded-full border border-amber-300/30 px-5 py-2 text-xs uppercase tracking-widest text-amber-100"
+                      >
+                        {copy.escalate}
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={clearSearchResults}
                     className="px-6 py-2 rounded-full border border-white/10 bg-white/5 text-xs uppercase tracking-widest hover:bg-white/10"
                   >
-                    Nullstill
+                    {copy.reset}
                   </button>
                 </div>
               )}

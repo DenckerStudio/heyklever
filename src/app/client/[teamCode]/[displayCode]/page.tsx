@@ -29,6 +29,8 @@ interface ClientUrlSettings {
   fileAccessMode?: 'all_public' | 'selected_files';
   allowedFileIds?: string[];
   interfaceMode?: 'chat' | 'whisper_kiosk';
+  locationId?: string;
+  building?: string;
 }
 
 export default async function ClientPage({ params }: { params: Promise<RouteParams> }) {
@@ -88,6 +90,8 @@ export default async function ClientPage({ params }: { params: Promise<RoutePara
         language={clientSettings.language}
         fileAccessMode={clientSettings.fileAccessMode}
         allowedFileIds={clientSettings.allowedFileIds}
+        locationId={clientSettings.locationId}
+        building={clientSettings.building}
       />
     );
   }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cookies } from "next/headers";
+import { isKioskIntent } from "@/lib/kiosk/intents";
 
 // Type definitions for Client URL settings
 type Language = "no" | "en" | "sv" | "da";
@@ -24,6 +25,13 @@ interface ClientUrlSettings {
   allowedBindingIds?: string[];
   // Public interface type
   interfaceMode?: InterfaceMode;
+  // Walk-up kiosk desk
+  locationId?: string;
+  building?: string;
+  supportTier?: string;
+  escalationQueue?: string;
+  privacyTimeoutSec?: number;
+  allowedIntents?: string[];
 }
 
 // Validation constants
@@ -148,6 +156,35 @@ function validateSettings(settings: Partial<ClientUrlSettings>): {
       return { valid: false, sanitized: {}, error: "allowedBindingIds must contain only strings" };
     }
     sanitized.allowedBindingIds = settings.allowedBindingIds;
+  }
+
+  const deskFields = ["locationId", "building", "supportTier", "escalationQueue"] as const;
+  for (const field of deskFields) {
+    if (settings[field] !== undefined) {
+      if (typeof settings[field] !== "string") {
+        return { valid: false, sanitized: {}, error: `${field} must be a string` };
+      }
+      const trimmed = settings[field].trim();
+      if (trimmed.length > 80) {
+        return { valid: false, sanitized: {}, error: `${field} must be 80 characters or less` };
+      }
+      sanitized[field] = trimmed || undefined;
+    }
+  }
+
+  if (settings.privacyTimeoutSec !== undefined) {
+    const timeout = Number(settings.privacyTimeoutSec);
+    if (!Number.isFinite(timeout) || timeout < 30 || timeout > 600) {
+      return { valid: false, sanitized: {}, error: "privacyTimeoutSec must be between 30 and 600" };
+    }
+    sanitized.privacyTimeoutSec = Math.round(timeout);
+  }
+
+  if (settings.allowedIntents !== undefined) {
+    if (!Array.isArray(settings.allowedIntents) || !settings.allowedIntents.every((intent) => typeof intent === "string" && isKioskIntent(intent))) {
+      return { valid: false, sanitized: {}, error: "allowedIntents must be known kiosk intents" };
+    }
+    sanitized.allowedIntents = settings.allowedIntents;
   }
 
   return { valid: true, sanitized };

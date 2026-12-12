@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import TeamLogoDialog from "@/components/settings/TeamLogoDialog";
 import { DeleteTeamDangerZone } from "@/components/settings/DeleteTeamDangerZone";
+import { WalkUpKioskSettings } from "@/components/settings/WalkUpKioskSettings";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -24,13 +25,15 @@ import {
   Copy,
   FileText,
   Globe,
+  Headset,
 } from "lucide-react";
 
-type SettingsTab = "general" | "client-urls" | "danger";
+type SettingsTab = "general" | "client-urls" | "walk-up" | "danger";
 
 const tabs: { id: SettingsTab; label: string; icon: typeof Settings; description: string }[] = [
   { id: "general", label: "General", icon: Building2, description: "Team identity & preferences" },
   { id: "client-urls", label: "Client URLs", icon: Globe, description: "Public chat or Whisper kiosk interfaces" },
+  { id: "walk-up", label: "Walk-up", icon: Headset, description: "Pilot runbooks, Jira SM, and work sign-in" },
   { id: "danger", label: "Danger Zone", icon: AlertTriangle, description: "Irreversible actions" },
 ];
 
@@ -338,6 +341,11 @@ export function SettingsPageClient() {
             {activeTab === "client-urls" && (
               <TabContent key="client-urls">
                 <ClientUrlsSettings teamId={currentTeam.id} />
+              </TabContent>
+            )}
+            {activeTab === "walk-up" && (
+              <TabContent key="walk-up">
+                <WalkUpKioskSettings teamId={currentTeam.id} canAdmin={canAdmin} />
               </TabContent>
             )}
             {activeTab === "danger" && (

@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { classifyUtterance, isKioskIntent, type KioskIntent, type KioskUrgency } from "@/lib/kiosk/intents";
 import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +10,10 @@ const INTENT_TIMEOUT_MS = 20_000;
 interface IntentPayload {
   shouldSearch: boolean;
   searchQuery: string;
-  intent: string;
+  intent: KioskIntent;
+  urgency: KioskUrgency;
   language: string;
+  suggestedRunbookIds: string[];
 }
 
 function kioskIntentWebhookUrl(): string | null {
@@ -25,17 +28,24 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function readIntent(payload: unknown): IntentPayload {
+function readIntent(payload: unknown, transcript: string, language: "no" | "en"): IntentPayload {
+  const local = classifyUtterance(transcript);
   const root = asRecord(payload);
   const nested = asRecord(root?.json) ?? asRecord(root?.body) ?? asRecord(root?.data) ?? root;
-  const searchQuery = String(nested?.searchQuery ?? "").replace(/\s+/g, " ").trim();
-  const shouldSearch = nested?.shouldSearch === true || nested?.shouldSearch === "true";
-  const language = nested?.language === "en" ? "en" : "no";
+  const searchQuery = String(nested?.searchQuery ?? local.searchQuery).replace(/\s+/g, " ").trim().slice(0, 240);
+  const remoteIntent = String(nested?.intent ?? "").trim();
+  const intent = isKioskIntent(remoteIntent) ? remoteIntent : local.intent;
+  const urgency = nested?.urgency === "low" || nested?.urgency === "high" || nested?.urgency === "normal"
+    ? nested.urgency
+    : local.urgency;
+  const shouldSearch = nested?.shouldSearch === true || nested?.shouldSearch === "true" || local.shouldSearch;
   return {
     shouldSearch: shouldSearch && searchQuery.length >= 3,
-    searchQuery: searchQuery.slice(0, 240),
-    intent: String(nested?.intent ?? "").replace(/\s+/g, " ").trim().slice(0, 160),
+    searchQuery: searchQuery || local.searchQuery,
+    intent,
+    urgency,
     language,
+    suggestedRunbookIds: [],
   };
 }
 
@@ -55,10 +65,6 @@ export async function POST(req: NextRequest) {
     }
 
     const webhookUrl = kioskIntentWebhookUrl();
-    if (!webhookUrl) {
-      return NextResponse.json({ error: "Kiosk intent webhook is not configured" }, { status: 503 });
-    }
-
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = getSupabaseSecretKey();
     if (!supabaseUrl || !serviceKey) {
@@ -82,22 +88,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Client URL not found" }, { status: 404 });
     }
 
-    const response = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ transcript, language, teamId, clientCode }),
-      signal: AbortSignal.timeout(INTENT_TIMEOUT_MS),
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      const detail = await response.text();
-      console.error("kiosk-intent webhook:", response.status, detail.slice(0, 300));
-      return NextResponse.json({ error: "Intent workflow failed" }, { status: 502 });
+    let payload: unknown = null;
+    if (webhookUrl) {
+      try {
+        const response = await fetch(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transcript, language, teamId, clientCode }),
+          signal: AbortSignal.timeout(INTENT_TIMEOUT_MS),
+          cache: "no-store",
+        });
+        if (response.ok) {
+          payload = (await response.json()) as unknown;
+        } else {
+          const detail = await response.text();
+          console.error("kiosk-intent webhook:", response.status, detail.slice(0, 300));
+        }
+      } catch (err) {
+        console.error("kiosk-intent webhook unavailable:", err);
+      }
     }
 
-    const payload = (await response.json()) as unknown;
-    return NextResponse.json(readIntent(payload));
+    const intent = readIntent(payload, transcript, language);
+    if (intent.intent !== "other") {
+      const { data: runbooks } = await admin
+        .from("kiosk_runbooks")
+        .select("id")
+        .eq("team_id", teamId)
+        .eq("intent", intent.intent)
+        .eq("language", language)
+        .eq("is_published", true)
+        .limit(3);
+      intent.suggestedRunbookIds = (runbooks ?? []).map((row) => String(row.id));
+    }
+
+    return NextResponse.json(intent);
   } catch (err) {
     console.error("kiosk-intent error:", err);
     return NextResponse.json({ error: "Intent request failed" }, { status: 502 });
