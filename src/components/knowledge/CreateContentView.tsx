@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ContentTrainingPanel } from "@/components/train-ai/ContentTrainingPanel";
 import { GeneratedHistoryPanel } from "@/components/train-ai/GeneratedHistoryPanel";
 import { TrainAISettingsPanel } from "@/components/train-ai/TrainAISettingsPanel";
@@ -39,7 +40,11 @@ export function CreateContentView({ teamId }: { teamId: string }) {
             <Sparkles className="h-4 w-4 text-primary" />
           </div>
           <p className="text-sm text-muted-foreground">
-            Prefer connecting a source under Sources. Use this only when you want Klever to draft a new document for the knowledge base.
+            Prefer connecting a source under Sources. Use Create when you want Klever to draft a new document. To convert an existing file into Markdown without adding facts, use{" "}
+            <Link href="/dashboard/knowledge/prepare" className="underline underline-offset-2 text-foreground">
+              Prepare
+            </Link>
+            .
           </p>
         </div>
 

@@ -15,6 +15,7 @@ import {
   AnimatedDashboardIcon,
   AnimatedTeamIcon,
   AnimatedBrainIcon,
+  AnimatedGlobeIcon,
   AnimatedChartIcon,
   AnimatedCreditCardIcon,
   type AnimatedIconProps,
@@ -96,6 +97,7 @@ const viewTitleMap: Record<DashboardView, string> = {
   'chat': 'Chat',
   'train-ai': 'Knowledge',
   'knowledge': 'Knowledge',
+  'client-desks': 'Client desks',
   'welcome': 'Welcome',
 };
 
@@ -168,6 +170,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 			label: "Knowledge",
 			links: [
 				navItem("Knowledge", "knowledge", AnimatedBrainIcon),
+			],
+		},
+		{
+			label: "Publish",
+			links: [
+				navItem("Client desks", "client-desks", AnimatedGlobeIcon),
 			],
 		},
 		{

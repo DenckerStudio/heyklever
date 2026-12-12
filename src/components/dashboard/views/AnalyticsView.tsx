@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { KnowledgeBaseView } from "@/components/dashboard/analytics/KnowledgeBaseView";
 import { ConfidenceAnalyticsView } from "@/components/dashboard/analytics/ConfidenceAnalyticsView";
 import { ResponseQualityAnalyticsView } from "@/components/dashboard/analytics/ResponseQualityAnalyticsView";
@@ -27,10 +28,24 @@ const TABS: { id: TabId; label: string; icon: React.ComponentType<{ className?: 
   { id: "kiosk", label: "Walk-up", icon: Activity, description: "Deflection, locations, and kiosk health" },
 ];
 
+const ANALYTICS_TABS: TabId[] = ["knowledge", "quality", "recommendations", "kiosk"];
+
+function isAnalyticsTab(value: string | null): value is TabId {
+  return value != null && ANALYTICS_TABS.includes(value as TabId);
+}
+
 export function AnalyticsView() {
+  const searchParams = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [teamId, setTeamId] = useState("");
   const [activeTab, setActiveTab] = useState<TabId>("knowledge");
+
+  useEffect(() => {
+    const tab = searchParams.get("tab");
+    if (isAnalyticsTab(tab)) {
+      setActiveTab(tab);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     const teamIdFromCookie =

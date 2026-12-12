@@ -55,11 +55,12 @@ function extractTitle(content: string): string {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { teamId: bodyTeamId, document, sourceContent, outputType } = body as {
+    const { teamId: bodyTeamId, document, sourceContent, outputType, storageScope } = body as {
       teamId?: string;
       document: string;
       sourceContent?: SourceContent[];
       outputType?: string;
+      storageScope?: "public" | "private";
     };
 
     // Validate required fields
@@ -90,20 +91,21 @@ export async function POST(req: NextRequest) {
 
     // Prepare document data for RAG ingestion
     // documents table uses content + metadata (team_id, file_name etc. live in metadata for RAG filtering)
-    const fileName = `${title} (AI Generated)`;
+    const prepared = outputType === "markdown-normalize";
+    const fileName = prepared ? `${title} (Prepared)` : `${title} (AI Generated)`;
     const documentData = {
       content: document,
       metadata: {
         team_id: teamId,
         file_name: fileName,
-        source: 'ai-generated',
+        source: prepared ? "markdown-normalize" : "ai-generated",
         output_type: outputType || 'documentation',
         generated_by: user.id,
         generated_at: new Date().toISOString(),
         source_files: sources,
         topics,
         entities: [],
-        context: 'private',
+        context: storageScope === "public" ? "public" : "private",
         ingested_at: new Date().toISOString(),
       },
     };

@@ -239,6 +239,7 @@ export function ContentTrainingPanel({ teamId, onSuccess }: ContentTrainingPanel
             name: c.name,
           })),
           outputType: questionnaireAnswers?.outputType,
+          storageScope: saveOptions?.scope,
         }),
       });
 

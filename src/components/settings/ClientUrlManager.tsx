@@ -240,9 +240,9 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
             <Link2 className="w-5 h-5 text-indigo-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-foreground">Share</h3>
+            <h3 className="text-lg font-semibold text-foreground">Desks</h3>
             <p className="text-sm text-muted-foreground">
-              Public Client URLs that answer from your knowledge base — pick sources, then copy the link.
+              Chat or walk-up kiosk links. Attach knowledge, then copy the link for that desk.
             </p>
           </div>
         </div>
@@ -261,7 +261,7 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
                 {limits.current}/{limits.max}
               </span>
             </div>
-            <span className="text-xs text-muted-foreground">URLs used</span>
+            <span className="text-xs text-muted-foreground">desks used</span>
           </div>
 
           {/* Create Button */}
@@ -282,7 +282,7 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
             ) : (
               <>
                 <Plus className="w-4 h-4" />
-                Create URL
+                Create desk
               </>
             )}
           </Button>
@@ -348,7 +348,7 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
                   <Plus className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <h4 className="text-base font-semibold text-foreground">Create Client URL</h4>
+                  <h4 className="text-base font-semibold text-foreground">Create desk</h4>
                   <p className="text-sm text-muted-foreground">
                     Name it, then attach knowledge sources in settings.
                   </p>
@@ -403,7 +403,7 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
                         setFormErrors((prev) => ({ ...prev, description: undefined }));
                       }
                     }}
-                    placeholder="Brief description of this client interface"
+                    placeholder="Brief description of this desk"
                     className={cn(
                       "w-full px-3 py-2 rounded-lg bg-background/60 border border-border/40 text-foreground text-sm resize-none transition-colors",
                       "focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50",
@@ -440,7 +440,7 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
                     ) : (
                       <>
                         <Sparkles className="w-4 h-4" />
-                        Create Client URL
+                        Create desk
                       </>
                     )}
                   </Button>
@@ -479,9 +479,9 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
             </div>
 
             {/* Text */}
-            <h4 className="text-xl font-semibold text-foreground mb-2">No Client URLs yet</h4>
+            <h4 className="text-xl font-semibold text-foreground mb-2">No client desks yet</h4>
             <p className="text-sm text-muted-foreground max-w-sm mb-8">
-              Create a public chat or Whisper kiosk that answers from the sources you already connected.
+              Create a public chat or walk-up kiosk that answers from the sources you already connected. Use chat for a link people open themselves, and a walk-up kiosk for a shared floor screen.
             </p>
 
             {/* CTA */}
@@ -492,13 +492,13 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
               className="gap-2 shadow-lg shadow-primary/20"
             >
               <Plus className="w-4 h-4" />
-              Create Your First Client URL
+              Create your first desk
               <ChevronRight className="w-4 h-4" />
             </Button>
 
             {limits.remaining === 0 && (
               <p className="mt-4 text-xs text-muted-foreground">
-                You&apos;ve reached the maximum number of client URLs for your plan.
+                You&apos;ve reached the maximum number of desks for your plan.
               </p>
             )}
           </div>
@@ -507,7 +507,7 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
         <div className="space-y-4">
           {/* List Header */}
           <div className="flex items-center justify-between px-1">
-            <h4 className="text-sm font-medium text-foreground">Your Client URLs</h4>
+            <h4 className="text-sm font-medium text-foreground">Your desks</h4>
             <Badge variant="outline" className="text-xs">
               {clientUrls.length} {clientUrls.length === 1 ? "URL" : "URLs"}
             </Badge>
@@ -560,6 +560,15 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
       )}
     </div>
   );
+}
+
+function deskKnowledgeSummary(settings: ClientUrlSettings): string {
+  const documents = knowledgeAccessLabel(settings);
+  if ((settings.interfaceMode || "chat") !== "whisper_kiosk") {
+    return `${documents}. Chat desks do not walk through floor procedures.`;
+  }
+  const scripts = settings.language === "en" ? "published English procedures" : "published Norwegian procedures";
+  return `Walks through the ${scripts} in Kiosk knowledge, and ${documents.charAt(0).toLowerCase()}${documents.slice(1)}.`;
 }
 
 function knowledgeAccessLabel(settings: ClientUrlSettings): string {
@@ -879,7 +888,7 @@ function ClientUrlCard({
           </div>
         </div>
         <p className="text-xs text-muted-foreground mt-2">
-          {knowledgeAccessLabel(settings)}
+          {deskKnowledgeSummary(settings)}
         </p>
 
         {/* Settings Toggle */}

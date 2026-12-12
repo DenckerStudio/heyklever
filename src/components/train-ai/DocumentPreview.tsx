@@ -48,6 +48,7 @@ const outputTypeLabels: Record<string, string> = {
   "step-by-step": "Step-by-Step Guide",
   "blog-post": "Blog Post",
   custom: "Custom Document",
+  "markdown-normalize": "Prepared Markdown",
 };
 
 const POPOVER_WIDTH_COMPACT = 260;

@@ -10,6 +10,7 @@ import {
   ListOrdered,
   Newspaper,
   FileIcon,
+  FileCode,
   Trash2,
   Eye,
   Copy,
@@ -73,6 +74,7 @@ const outputTypeIcons: Record<string, React.ReactNode> = {
   "step-by-step": <ListOrdered className="h-4 w-4" />,
   "blog-post": <Newspaper className="h-4 w-4" />,
   "custom": <FileIcon className="h-4 w-4" />,
+  "markdown-normalize": <FileCode className="h-4 w-4" />,
 };
 
 const outputTypeLabels: Record<string, string> = {
@@ -81,6 +83,7 @@ const outputTypeLabels: Record<string, string> = {
   "step-by-step": "Step-by-Step Guide",
   "blog-post": "Blog Post",
   "custom": "Custom",
+  "markdown-normalize": "Prepared Markdown",
 };
 
 const statusConfig: Record<string, { label: string; icon: React.ReactNode; className: string }> = {
