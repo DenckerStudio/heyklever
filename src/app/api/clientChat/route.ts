@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
+import { loadDeskKnowledgeSettings, resolveClientFileFilter } from "@/lib/knowledge/client-access";
 
 export const dynamic = 'force-dynamic';
 
@@ -157,7 +157,11 @@ export async function POST(req: NextRequest) {
       });
 
     } catch (n8nError) {
-      console.error('N8N workflow error:', n8nError);
+      console.error("clientChat n8n unavailable", {
+        teamId,
+        clientCode: clientCode || null,
+        message: n8nError instanceof Error ? n8nError.message : "unknown",
+      });
       
       // Fallback response if n8n is unavailable
       const fallbackResponses = [
@@ -229,19 +233,7 @@ async function resolveChatKnowledgeAccess(input: {
   }
 
   const admin = createSupabaseAdminClient();
-  const { data: clientUrl } = await admin
-    .from("client_urls")
-    .select("settings")
-    .eq("team_id", input.teamId)
-    .eq("display_code", input.clientCode)
-    .eq("is_active", true)
-    .maybeSingle();
-
-  const settings = (clientUrl?.settings ?? {}) as {
-    fileAccessMode?: "all_public" | "selected_files" | "selected_sources";
-    allowedFileIds?: string[];
-    allowedBindingIds?: string[];
-  };
+  const settings = await loadDeskKnowledgeSettings(admin, input.teamId, input.clientCode);
   const allowedFileIds = await resolveClientFileFilter(admin, input.teamId, settings);
   return {
     fileAccessMode: settings.fileAccessMode || "all_public",

@@ -25,14 +25,10 @@ export async function POST(_req: NextRequest) {
     const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
     const bucket = "team-files";
 
-    const userId = session.user.id;
-    
     // Define paths to create
     // We use .keep files to "create" the folders
     const pathsToCreate = [
-      `teams/${teamId}/Public/AI-Docs/.keep`,
-      `teams/${teamId}/Private/AI-Docs/.keep`,
-      `teams/${teamId}/members/${userId}/AI-Docs/.keep`
+      `teams/${teamId}/AI-Docs/.keep`,
     ];
 
     const results = await Promise.all(

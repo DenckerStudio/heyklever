@@ -37,8 +37,8 @@ function determineSourceType(content: ContentItem[]): "url" | "document" | "audi
 }
 
 // Build targetPath for saving generated documents
-function buildTargetPath(teamId: string, userId: string): string {
-  return `teams/${teamId}/Private/AI-Docs`;
+function buildTargetPath(teamId: string, _userId: string): string {
+  return `teams/${teamId}/AI-Docs`;
 }
 
 export async function POST(req: NextRequest) {

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FolderPicker } from "./FolderPicker";
 import { URLMonitorPanel } from "@/components/train-ai/URLMonitorPanel";
+import { KnowledgeInventory } from "./KnowledgeInventory";
 import {
   CheckCircle2,
   FolderSync,
@@ -268,6 +269,8 @@ export function SourcesView({ teamId }: { teamId: string }) {
           />
         </div>
       )}
+
+      <KnowledgeInventory teamId={teamId} />
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">

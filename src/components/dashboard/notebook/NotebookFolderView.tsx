@@ -86,6 +86,7 @@ interface NotebookFolderViewProps {
   onFileSelect: (file: DriveItem | null) => void;
   selectedFileId?: string;
   scope?: "public" | "private";
+  visibility?: "all" | "public" | "private" | "restricted";
   gridLayout?: boolean; // When true, displays folders in a 4-column grid
   onFolderClick?: (folderId: string, folderRect: DOMRect, folderName: string, gradient: string, files: Document[], folderPath?: string, filePaths?: Record<string, string>, subfolders?: DriveItem[]) => void;
   folderRefs?: React.MutableRefObject<Record<string, HTMLDivElement | null>>;
@@ -332,7 +333,7 @@ function getStaticFileIcon(name: string): string | null {
   return null;
 }
 
-export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFolderViewProps>(function NotebookFolderView({ onFileSelect, selectedFileId, scope = "private", gridLayout = false, onFolderClick, folderRefs }, ref) {
+export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFolderViewProps>(function NotebookFolderView({ onFileSelect, selectedFileId, scope = "public", visibility = "all", gridLayout = false, onFolderClick, folderRefs }, ref) {
   const [folders, setFolders] = useState<DriveItem[]>([]);
   const [rootFiles, setRootFiles] = useState<DriveItem[]>([]); // Files at root level
   const [folderFiles, setFolderFiles] = useState<Record<string, Document[]>>({});
@@ -393,7 +394,7 @@ export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFold
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch(`/api/storage/list?scope=${scope}&path=`);
+      const response = await fetch(`/api/storage/list?scope=${scope}&visibility=${visibility}&path=`);
       
       if (!response.ok) {
         throw new Error(`Failed to fetch folders`);
@@ -460,7 +461,7 @@ export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFold
     } finally {
       setLoading(false);
     }
-  }, [scope]);
+  }, [scope, visibility]);
 
   // Fetch files for a specific folder
   const fetchFolderFiles = useCallback(async (folder: DriveItem, forceRefresh = false) => {
@@ -471,7 +472,7 @@ export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFold
     setLoadingFolders(prev => new Set(prev).add(folder.id));
 
     try {
-      const response = await fetch(`/api/storage/list?scope=${scope}&path=${encodeURIComponent(folder.path || folder.name)}`);
+      const response = await fetch(`/api/storage/list?scope=${scope}&visibility=${visibility}&path=${encodeURIComponent(folder.path || folder.name)}`);
       const data = await response.json();
       
       const storageItems: DriveItem[] = (data.files || []).map((file: SupabaseStorageFile) => ({
@@ -534,7 +535,13 @@ export const NotebookFolderView = forwardRef<NotebookFolderViewRef, NotebookFold
         return next;
       });
     }
-  }, [scope, folderFiles]);
+  }, [scope, visibility, folderFiles]);
+
+  useEffect(() => {
+    setFolderFiles({});
+    setFolderFileItems({});
+    setFolderSubfolders({});
+  }, [visibility]);
 
   useEffect(() => {
     fetchFolders();

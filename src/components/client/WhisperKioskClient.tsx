@@ -83,8 +83,8 @@ export interface WhisperKioskClientProps {
 
 const ENERGY_THRESHOLD = 0.01;
 const SILENCE_DURATION = 1500;
-const INTENT_DELAY = 700;
-const MIN_INTENT_CHARS = 8;
+const INTENT_DELAY = 400;
+const MIN_INTENT_CHARS = 6;
 const WHISPER_READY_TIMEOUT_MS = 90_000;
 const DEFAULT_WHISPER_URL = 'wss://whisper.heyklever.app';
 

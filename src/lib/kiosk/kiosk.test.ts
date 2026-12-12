@@ -5,6 +5,15 @@ import { buildEscalationDescription, buildJiraIssueBody } from "./jira";
 import { isDeflected, median, summarizeKioskSessions } from "./metrics";
 import { PILOT_RUNBOOKS } from "./pilot";
 
+test("searches general questions once they are long enough to be useful", () => {
+  const short = classifyUtterance("help me");
+  assert.equal(short.intent, "other");
+  assert.equal(short.shouldSearch, true);
+
+  const tiny = classifyUtterance("hi");
+  assert.equal(tiny.shouldSearch, false);
+});
+
 test("classifies Norwegian password and phishing utterances", () => {
   const password = classifyUtterance("Jeg har glemt passordet og er låst ute");
   assert.equal(password.intent, "password_reset");

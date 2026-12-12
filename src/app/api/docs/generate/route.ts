@@ -30,14 +30,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Construct the Target Path for n8n to save back to
-    let targetPathBase = "";
-    if (context === "personal") {
-        targetPathBase = `teams/${teamId}/members/${user.id}/AI-Docs`;
-    } else {
-        // Team
-        const visibilityFolder = visibility === "public" ? "Public" : "Private";
-        targetPathBase = `teams/${teamId}/${visibilityFolder}/AI-Docs`;
-    }
+    let targetPathBase = `teams/${teamId}/AI-Docs`;
 
     if (folderName) {
         targetPathBase += `/${folderName}`;

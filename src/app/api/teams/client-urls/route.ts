@@ -372,26 +372,35 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Team ID required" }, { status: 400 });
     }
 
-    const { id, settings } = await req.json();
+    const { id, settings, deskGroupId, knowledgeAclSource } = await req.json();
 
     if (!id) {
       return NextResponse.json({ error: "Client URL ID required" }, { status: 400 });
     }
 
-    if (!settings || typeof settings !== "object") {
+    const hasSettings = settings && typeof settings === "object";
+    const hasAccessUpdate = knowledgeAclSource !== undefined || deskGroupId !== undefined;
+    if (!hasSettings && !hasAccessUpdate) {
       return NextResponse.json({ error: "Settings object required" }, { status: 400 });
     }
 
-    // Validate the settings
-    const validation = validateSettings(settings as Partial<ClientUrlSettings>);
-    if (!validation.valid) {
-      return NextResponse.json({ error: validation.error }, { status: 400 });
+    let sanitizedSettings: Partial<ClientUrlSettings> = {};
+    if (hasSettings) {
+      const validation = validateSettings(settings as Partial<ClientUrlSettings>);
+      if (!validation.valid) {
+        return NextResponse.json({ error: validation.error }, { status: 400 });
+      }
+      sanitizedSettings = validation.sanitized;
+    }
+
+    if (knowledgeAclSource !== undefined && knowledgeAclSource !== "desk" && knowledgeAclSource !== "group") {
+      return NextResponse.json({ error: "knowledgeAclSource must be desk or group" }, { status: 400 });
     }
 
     // Verify the client URL belongs to the team
     const { data: clientUrl, error: fetchError } = await supabase
       .from("client_urls")
-      .select("team_id, settings")
+      .select("team_id, settings, desk_group_id")
       .eq("id", id)
       .eq("team_id", teamId)
       .single();
@@ -400,17 +409,28 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Client URL not found" }, { status: 404 });
     }
 
-    // Merge validated settings with existing settings
     const currentSettings = (clientUrl.settings as ClientUrlSettings) || {};
-    const updatedSettings: ClientUrlSettings = { ...currentSettings, ...validation.sanitized };
+    const updatedSettings: ClientUrlSettings = { ...currentSettings, ...sanitizedSettings };
+    const nextGroupId = deskGroupId === undefined ? clientUrl.desk_group_id : deskGroupId || null;
+    if (knowledgeAclSource === "group" && !nextGroupId) {
+      return NextResponse.json({ error: "Choose a group before using group access" }, { status: 400 });
+    }
+
+    const updatePayload: Record<string, unknown> = {
+      settings: updatedSettings,
+      updated_at: new Date().toISOString(),
+    };
+    if (knowledgeAclSource === "desk" || knowledgeAclSource === "group") {
+      updatePayload.knowledge_acl_source = knowledgeAclSource;
+    }
+    if (deskGroupId !== undefined) {
+      updatePayload.desk_group_id = nextGroupId;
+    }
 
     // Update client URL settings
     const { error: updateError } = await supabase
       .from("client_urls")
-      .update({ 
-        settings: updatedSettings,
-        updated_at: new Date().toISOString()
-      })
+      .update(updatePayload)
       .eq("id", id)
       .eq("team_id", teamId);
 
@@ -421,7 +441,9 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ 
       success: true,
-      settings: updatedSettings
+      settings: updatedSettings,
+      knowledge_acl_source: updatePayload.knowledge_acl_source,
+      desk_group_id: updatePayload.desk_group_id,
     });
 
   } catch (error) {

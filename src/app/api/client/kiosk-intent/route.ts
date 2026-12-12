@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     const clientCode = String(body.clientCode ?? "").trim().toUpperCase();
     const language = body.language === "en" ? "en" : "no";
 
-    if (transcript.length < 8 || !teamId || !clientCode) {
+    if (transcript.length < 6 || !teamId || !clientCode) {
       return NextResponse.json(
         { error: "transcript, teamId and clientCode are required" },
         { status: 400 }

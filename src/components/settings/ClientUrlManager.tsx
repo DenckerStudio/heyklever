@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { knowledgeAccessWarning } from "@/lib/knowledge/client-access";
 import { FileAccessSelector } from "./FileAccessSelector";
 import { SourceAccessPicker } from "@/components/knowledge/SourceAccessPicker";
 
@@ -73,6 +74,11 @@ export interface ClientUrlSettings {
   allowedIntents?: string[];
 }
 
+interface DeskGroupOption {
+  id: string;
+  name: string;
+}
+
 interface ClientUrl {
   id: string;
   team_id: string;
@@ -83,6 +89,8 @@ interface ClientUrl {
   created_at: string;
   full_url?: string;
   settings?: ClientUrlSettings;
+  knowledge_acl_source?: "desk" | "group";
+  desk_group_id?: string | null;
 }
 
 interface ClientUrlManagerProps {
@@ -102,10 +110,15 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
   const [formErrors, setFormErrors] = useState<{ name?: string; description?: string }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [teamPdfViewerEnabled, setTeamPdfViewerEnabled] = useState<boolean>(true);
+  const [deskGroups, setDeskGroups] = useState<DeskGroupOption[]>([]);
 
   useEffect(() => {
     fetchClientUrls();
     fetchTeamSettings();
+    void fetch(`/api/teams/desk-groups?teamId=${encodeURIComponent(teamId)}`)
+      .then((response) => response.json())
+      .then((data) => setDeskGroups(data.groups ?? []))
+      .catch(() => setDeskGroups([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamId]);
 
@@ -523,6 +536,30 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
                 onCopy={copyToClipboard}
                 copied={copiedUrl === url.full_url}
                 teamPdfViewerEnabled={teamPdfViewerEnabled}
+                deskGroups={deskGroups}
+                onAccessUpdate={async (urlId, access) => {
+                  const response = await fetch("/api/teams/client-urls", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: urlId, ...access }),
+                  });
+                  const data = await response.json();
+                  if (!response.ok) {
+                    setError(data.error || "Could not update access");
+                    throw new Error(data.error || "Could not update access");
+                  }
+                  setClientUrls((prev) =>
+                    prev.map((item) =>
+                      item.id === urlId
+                        ? {
+                            ...item,
+                            knowledge_acl_source: access.knowledgeAclSource ?? item.knowledge_acl_source,
+                            desk_group_id: access.deskGroupId === undefined ? item.desk_group_id : access.deskGroupId,
+                          }
+                        : item
+                    )
+                  );
+                }}
                 onSettingsUpdate={async (urlId, newSettings) => {
                   try {
                     const response = await fetch("/api/teams/client-urls", {
@@ -733,6 +770,8 @@ function ClientUrlCard({
   onCopy,
   copied,
   teamPdfViewerEnabled,
+  deskGroups,
+  onAccessUpdate,
   onSettingsUpdate,
 }: {
   url: ClientUrl;
@@ -740,6 +779,11 @@ function ClientUrlCard({
   onCopy: (url: string) => void;
   copied: boolean;
   teamPdfViewerEnabled: boolean;
+  deskGroups: DeskGroupOption[];
+  onAccessUpdate: (
+    urlId: string,
+    access: { knowledgeAclSource?: "desk" | "group"; deskGroupId?: string | null }
+  ) => Promise<void>;
   onSettingsUpdate: (urlId: string, settings: Partial<ClientUrlSettings>) => Promise<void>;
 }) {
   // Local settings state
@@ -785,6 +829,12 @@ function ClientUrlCard({
 
   // Handle select changes (immediate save)
   const handleSelectChange = async (key: keyof ClientUrlSettings, value: string) => {
+    if (key === "interfaceMode" && value === "whisper_kiosk") {
+      const next = { interfaceMode: "whisper_kiosk" as const, liveSearchEnabled: true };
+      setSettings((prev) => ({ ...prev, ...next }));
+      await saveSettings(next);
+      return;
+    }
     setSettings((prev) => ({ ...prev, [key]: value }));
     await saveSettings({ [key]: value });
   };
@@ -1025,7 +1075,7 @@ function ClientUrlCard({
                     {/* Live Search */}
                     <SettingRow
                       label="Live Search"
-                      description="Show search suggestions while typing"
+                      description="Show matching documents while someone types or speaks. Walk-up desks turn this on."
                     >
                       <ToggleSwitch
                         enabled={settings.liveSearchEnabled ?? false}
@@ -1101,7 +1151,49 @@ function ClientUrlCard({
 
                 <SettingsSection title="Knowledge access" icon={FolderOpen} defaultOpen>
                   <div className="space-y-4">
-                    {/* PDF Viewer Toggle */}
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-foreground">Access comes from</label>
+                      <AccessModeOption
+                        name={`acl-${url.id}`}
+                        checked={(url.knowledge_acl_source || "desk") !== "group"}
+                        onSelect={() => void onAccessUpdate(url.id, { knowledgeAclSource: "desk" })}
+                        title="This desk"
+                        description="Folders and files chosen below apply only here"
+                      />
+                      <AccessModeOption
+                        name={`acl-${url.id}`}
+                        checked={url.knowledge_acl_source === "group"}
+                        onSelect={() => {
+                          const groupId = url.desk_group_id || deskGroups[0]?.id;
+                          if (!groupId) return;
+                          void onAccessUpdate(url.id, { knowledgeAclSource: "group", deskGroupId: groupId });
+                        }}
+                        title="A desk group"
+                        description="Every desk in the group shares the same folders and files"
+                      />
+                      {url.knowledge_acl_source === "group" && (
+                        <Select
+                          value={url.desk_group_id || ""}
+                          onValueChange={(value) => void onAccessUpdate(url.id, { knowledgeAclSource: "group", deskGroupId: value })}
+                        >
+                          <SelectTrigger className="h-9 text-sm">
+                            <SelectValue placeholder="Choose a group" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {deskGroups.map((group) => (
+                              <SelectItem key={group.id} value={group.id}>
+                                {group.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                      {deskGroups.length === 0 && (
+                        <p className="text-xs text-muted-foreground">Create a desk group above to share access across kiosks.</p>
+                      )}
+                    </div>
+                    {(url.knowledge_acl_source || "desk") !== "group" && (
+                    <>
                     {teamPdfViewerEnabled && (
                       <SettingRow
                         label="Allow Opening Documents"
@@ -1120,6 +1212,11 @@ function ClientUrlCard({
                       <p className="text-xs text-muted-foreground">
                         Same model as Sources: attach folders once, then this URL stays in sync.
                       </p>
+                      {knowledgeAccessWarning(settings) && (
+                        <p className="text-sm text-amber-700 dark:text-amber-300 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+                          {knowledgeAccessWarning(settings)}
+                        </p>
+                      )}
                       <div className="space-y-2">
                         <AccessModeOption
                           name={`fileAccess-${url.id}`}
@@ -1194,6 +1291,8 @@ function ClientUrlCard({
                         </>
                       )}
                     </div>
+                    </>
+                    )}
                   </div>
                 </SettingsSection>
               </div>
