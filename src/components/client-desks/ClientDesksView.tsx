@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { BarChart3, Headset } from "lucide-react";
+import { KioskKnowledgePanel } from "@/components/kiosk/KioskKnowledgePanel";
 import { ClientUrlManager } from "@/components/settings/ClientUrlManager";
 import { Button } from "@/components/ui/button";
 import { useTeams } from "@/lib/hooks/useTeams";
+import { canPerform } from "@/lib/rbac";
 
 export function ClientDesksView() {
   const { currentTeam } = useTeams();
+  const canAdmin = currentTeam ? canPerform("admin", currentTeam.role) : false;
 
   return (
     <div className="h-full overflow-y-auto px-6 py-6">
@@ -27,7 +30,7 @@ export function ClientDesksView() {
             <div>
               <h2 className="text-sm font-medium">Walk-up integrations</h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Pilot runbooks, Jira Service Management, and work sign-in stay in Settings. Deflection and kiosk health live in Analytics.
+                Jira Service Management and work sign-in stay in Settings. Deflection and kiosk health live in Analytics. Floor procedures are listed below.
               </p>
             </div>
           </div>
@@ -47,7 +50,10 @@ export function ClientDesksView() {
         {!currentTeam?.id ? (
           <p className="text-sm text-muted-foreground py-12 text-center">Select a team to continue.</p>
         ) : (
-          <ClientUrlManager teamId={currentTeam.id} />
+          <>
+            <KioskKnowledgePanel teamId={currentTeam.id} canAdmin={canAdmin} />
+            <ClientUrlManager teamId={currentTeam.id} />
+          </>
         )}
       </div>
     </div>

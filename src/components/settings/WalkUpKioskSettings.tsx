@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KioskKnowledgePanel } from "@/components/kiosk/KioskKnowledgePanel";
 import { PILOT_JIRA_FIELD_MAPPING } from "@/lib/kiosk/pilot";
 import type { JiraFieldMapping } from "@/lib/kiosk/jira";
 import { Loader2 } from "lucide-react";
@@ -38,21 +39,18 @@ export function WalkUpKioskSettings({ teamId, canAdmin }: WalkUpKioskSettingsPro
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [secretHint, setSecretHint] = useState("");
-  const [runbookCount, setRunbookCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
       try {
-        const [jiraRes, entraRes, runbookRes] = await Promise.all([
+        const [jiraRes, entraRes] = await Promise.all([
           fetch(`/api/integrations/jira-sm?teamId=${teamId}`),
           fetch(`/api/integrations/entra-kiosk?teamId=${teamId}`),
-          fetch(`/api/kiosk/runbooks?teamId=${teamId}`),
         ]);
         const jira = await jiraRes.json();
         const entra = await entraRes.json();
-        const runbooks = await runbookRes.json();
         if (cancelled) return;
         if (jiraRes.ok && jira.connected) {
           setSiteUrl(jira.siteUrl ?? "");
@@ -68,7 +66,6 @@ export function WalkUpKioskSettings({ teamId, canAdmin }: WalkUpKioskSettingsPro
           setClientId(entra.clientId ?? "");
           setSecretHint(entra.secretHint ?? "");
         }
-        if (runbookRes.ok) setRunbookCount((runbooks.runbooks ?? []).length);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -125,25 +122,6 @@ export function WalkUpKioskSettings({ teamId, canAdmin }: WalkUpKioskSettingsPro
     setMessage("Work-account sign-in saved. Password and MFA runbooks wait for this sign-in.");
   }
 
-  async function seedRunbooks() {
-    setSaving("runbooks");
-    setError(null);
-    setMessage(null);
-    const response = await fetch("/api/kiosk/runbooks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teamId, action: "seed-pilot" }),
-    });
-    const data = await response.json();
-    setSaving(null);
-    if (!response.ok) {
-      setError(data.error ?? "Could not install runbooks");
-      return;
-    }
-    setRunbookCount(data.seeded ?? runbookCount);
-    setMessage(`Installed ${data.seeded} pilot runbooks (Norwegian and English).`);
-  }
-
   if (loading) {
     return (
       <div className="flex justify-center py-16">
@@ -157,18 +135,7 @@ export function WalkUpKioskSettings({ teamId, canAdmin }: WalkUpKioskSettingsPro
       {error && <p className="text-sm text-destructive">{error}</p>}
       {message && <p className="text-sm text-emerald-600 dark:text-emerald-400">{message}</p>}
 
-      <section className="rounded-2xl border border-border/30 bg-background/60 p-6 space-y-4">
-        <div>
-          <h3 className="text-lg font-semibold">Pilot runbooks</h3>
-          <p className="text-sm text-muted-foreground">
-            Nine floor procedures: password, MFA, VPN, Wi-Fi, software, hardware, phishing, printer, and Outlook.
-            Published runbooks are what the kiosk walks through. {runbookCount} stored now.
-          </p>
-        </div>
-        <Button onClick={() => void seedRunbooks()} disabled={!canAdmin || saving === "runbooks"}>
-          {saving === "runbooks" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Install pilot runbooks"}
-        </Button>
-      </section>
+      <KioskKnowledgePanel teamId={teamId} canAdmin={canAdmin} />
 
       <section className="rounded-2xl border border-border/30 bg-background/60 p-6 space-y-4">
         <div>

@@ -562,6 +562,15 @@ export function ClientUrlManager({ teamId }: ClientUrlManagerProps) {
   );
 }
 
+function deskKnowledgeSummary(settings: ClientUrlSettings): string {
+  const documents = knowledgeAccessLabel(settings);
+  if ((settings.interfaceMode || "chat") !== "whisper_kiosk") {
+    return `${documents}. Chat desks do not walk through floor procedures.`;
+  }
+  const scripts = settings.language === "en" ? "published English procedures" : "published Norwegian procedures";
+  return `Walks through the ${scripts} in Kiosk knowledge, and ${documents.charAt(0).toLowerCase()}${documents.slice(1)}.`;
+}
+
 function knowledgeAccessLabel(settings: ClientUrlSettings): string {
   const mode = settings.fileAccessMode || "all_public";
   switch (mode) {
@@ -879,7 +888,7 @@ function ClientUrlCard({
           </div>
         </div>
         <p className="text-xs text-muted-foreground mt-2">
-          {knowledgeAccessLabel(settings)}
+          {deskKnowledgeSummary(settings)}
         </p>
 
         {/* Settings Toggle */}
