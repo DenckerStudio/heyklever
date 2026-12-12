@@ -17,9 +17,10 @@ export type DashboardView =
   | 'chat'
   | 'train-ai'
   | 'knowledge'
+  | 'client-desks'
   | 'welcome';
 
-export type KnowledgeTab = 'sources' | 'library' | 'health' | 'share' | 'create';
+export type KnowledgeTab = 'sources' | 'library' | 'health' | 'prepare' | 'create';
 
 const pathToView: Record<string, DashboardView> = {
   '/dashboard': 'notebook',
@@ -35,6 +36,7 @@ const pathToView: Record<string, DashboardView> = {
   '/dashboard/chat': 'chat',
   '/dashboard/train-ai': 'knowledge',
   '/dashboard/knowledge': 'knowledge',
+  '/dashboard/client-desks': 'client-desks',
   '/dashboard/welcome': 'welcome',
 };
 
@@ -52,10 +54,14 @@ const viewToPath: Record<DashboardView, string> = {
   'chat': '/dashboard/chat',
   'train-ai': '/dashboard/knowledge/create',
   'knowledge': '/dashboard/knowledge',
+  'client-desks': '/dashboard/client-desks',
   'welcome': '/dashboard/welcome',
 };
 
 export function viewFromPath(pathname: string): DashboardView {
+  if (pathname.startsWith('/dashboard/client-desks')) {
+    return 'client-desks';
+  }
   if (pathname.startsWith('/dashboard/knowledge') || pathname.startsWith('/dashboard/train-ai')) {
     return 'knowledge';
   }
@@ -69,7 +75,7 @@ export function knowledgeTabFromPath(pathname: string): KnowledgeTab {
   if (pathname.includes('/create') || pathname.startsWith('/dashboard/train-ai')) return 'create';
   if (pathname.includes('/library')) return 'library';
   if (pathname.includes('/health')) return 'health';
-  if (pathname.includes('/share') || pathname.includes('/client-url')) return 'share';
+  if (pathname.includes('/prepare')) return 'prepare';
   return 'sources';
 }
 
@@ -81,8 +87,8 @@ export function knowledgeTabToPath(tab: KnowledgeTab): string {
       return '/dashboard/knowledge/library';
     case 'health':
       return '/dashboard/knowledge/health';
-    case 'share':
-      return '/dashboard/knowledge/share';
+    case 'prepare':
+      return '/dashboard/knowledge/prepare';
     case 'create':
       return '/dashboard/knowledge/create';
     default: {

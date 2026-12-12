@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { FolderSync, HeartPulse, Library, Share2, Sparkles } from "lucide-react";
+import { FileCode, FolderSync, HeartPulse, Library, Sparkles } from "lucide-react";
 import { knowledgeTabFromPath, knowledgeTabToPath, type KnowledgeTab } from "@/lib/contexts/DashboardViewContext";
 import { useTeams } from "@/lib/hooks/useTeams";
 import { cn } from "@/lib/utils";
@@ -9,13 +9,13 @@ import { SourcesView } from "./SourcesView";
 import { LibraryView } from "./LibraryView";
 import { HealthView } from "./HealthView";
 import { CreateContentView } from "./CreateContentView";
-import { ClientUrlManager } from "@/components/settings/ClientUrlManager";
+import { PrepareDocumentView } from "./PrepareDocumentView";
 
 const TABS: { id: KnowledgeTab; label: string; icon: typeof FolderSync }[] = [
   { id: "sources", label: "Sources", icon: FolderSync },
   { id: "library", label: "Library", icon: Library },
   { id: "health", label: "Health", icon: HeartPulse },
-  { id: "share", label: "Share", icon: Share2 },
+  { id: "prepare", label: "Prepare", icon: FileCode },
   { id: "create", label: "Create", icon: Sparkles },
 ];
 
@@ -32,7 +32,7 @@ export function KnowledgeHubView() {
           <div>
             <h1 className="text-2xl font-semibold">Knowledge</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Connect sources, keep documents current, close gaps, and share a Client URL.
+              Connect sources, review the library, and close gaps.
             </p>
           </div>
           <div className="flex gap-2 overflow-x-auto">
@@ -69,8 +69,8 @@ export function KnowledgeHubView() {
             <LibraryView teamId={currentTeam.id} />
           ) : tab === "health" ? (
             <HealthView teamId={currentTeam.id} />
-          ) : tab === "share" ? (
-            <ClientUrlManager teamId={currentTeam.id} />
+          ) : tab === "prepare" ? (
+            <PrepareDocumentView teamId={currentTeam.id} />
           ) : (
             <CreateContentView teamId={currentTeam.id} />
           )}

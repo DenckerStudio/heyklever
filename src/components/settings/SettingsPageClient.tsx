@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTeams } from "@/lib/hooks/useTeams";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -32,16 +33,30 @@ type SettingsTab = "general" | "client-urls" | "walk-up" | "danger";
 
 const tabs: { id: SettingsTab; label: string; icon: typeof Settings; description: string }[] = [
   { id: "general", label: "General", icon: Building2, description: "Team identity & preferences" },
-  { id: "client-urls", label: "Client URLs", icon: Globe, description: "Public chat or Whisper kiosk interfaces" },
+  { id: "client-urls", label: "Client URLs", icon: Globe, description: "Opens Client desks" },
   { id: "walk-up", label: "Walk-up", icon: Headset, description: "Pilot runbooks, Jira SM, and work sign-in" },
   { id: "danger", label: "Danger Zone", icon: AlertTriangle, description: "Irreversible actions" },
 ];
 
+const SETTINGS_TABS: SettingsTab[] = ["general", "client-urls", "walk-up", "danger"];
+
+function isSettingsTab(value: string | null): value is SettingsTab {
+  return value != null && SETTINGS_TABS.includes(value as SettingsTab);
+}
+
 export function SettingsPageClient() {
+  const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const { currentTeam, refetch } = useTeams();
   const supabase = createSupabaseBrowserClient();
   const canAdmin = currentTeam ? canPerform("admin", currentTeam.role) : false;
+
+  useEffect(() => {
+    const tab = searchParams.get("tab");
+    if (isSettingsTab(tab)) {
+      setActiveTab(tab);
+    }
+  }, [searchParams]);
 
   const [teamName, setTeamName] = useState("");
   const [teamWebsite, setTeamWebsite] = useState("");
@@ -658,12 +673,12 @@ function ClientUrlsSettings({ teamId: _teamId }: { teamId: string }) {
   return (
     <SettingsCard>
       <div className="space-y-3">
-        <h3 className="font-medium">Client URLs</h3>
+        <h3 className="font-medium">Client desks</h3>
         <p className="text-sm text-muted-foreground">
-          Client URLs live under Knowledge → Share. Each URL answers from the sources you attach — no file-by-file upload.
+          Published chat and kiosk links live on Client desks. Each desk answers from the sources you attach.
         </p>
         <Button asChild>
-          <Link href="/dashboard/knowledge/share">Open Share</Link>
+          <Link href="/dashboard/client-desks">Manage client desks</Link>
         </Button>
       </div>
     </SettingsCard>
