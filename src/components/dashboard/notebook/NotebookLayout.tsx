@@ -37,6 +37,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { NotebookChat, type NotebookChatRef } from "./NotebookChat";
+import { NotebookFileDetailPanel } from "./NotebookFileDetailPanel";
 import { NotebookFolderView, type NotebookFolderViewRef } from "./NotebookFolderView";
 import type { DriveItem } from "@/components/drive/types";
 import { AnimatedFolder, type Document } from "@/components/ui/3d-folder";
@@ -288,9 +289,9 @@ export function NotebookLayout({
   // Handle file selection
   const handleFileSelect = useCallback((file: DriveItem | null) => {
     setSelectedFile(file);
-    // Close expanded folder when file is selected
     if (file) {
       setExpandedFolder(null);
+      setMobilePane("chat");
     }
   }, []);
 
@@ -691,7 +692,7 @@ export function NotebookLayout({
             onClick={() => setMobilePane("chat")}
             className={cn("flex-1 rounded-lg px-3 py-2 text-sm font-medium", mobilePane === "chat" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
           >
-            Chat
+            {selectedFile ? "File" : "Chat"}
           </button>
         </div>
 
@@ -1209,7 +1210,7 @@ export function NotebookLayout({
              <div className="w-0.5 h-8 bg-border/50 rounded-full group-hover:bg-primary/50 transition-colors" />
           </div>
 
-          {/* Right Column: Chat (Resizable) */}
+          {/* Right Column: File detail or chat (resizable) */}
           <div 
             ref={sidebarRef}
             style={{ width: isNarrow ? "100%" : chatWidth }} 
@@ -1218,63 +1219,58 @@ export function NotebookLayout({
               isNarrow && mobilePane === "files" && "hidden"
             )}
           >
-            {/* Chat Header */}
-            <header className="h-14 px-4 flex items-center justify-between border-b border-border/30 bg-background/40 backdrop-blur-sm">
-              <div className="flex items-center gap-3 relative">
-                {teamLogo ? (
-                  <Image
-                    src={teamLogo}
-                    alt={teamName}
-                    width={28}
-                    height={28}
-                    className="w-7 h-7 rounded-lg object-cover"
-                  />
-                ) : (
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center">
-                    <Image src="/logo-icon.png" alt="Klever" width={28} height={28} className="w-7 h-7 rounded-lg object-cover p-0.5" />
-                  </div>
-                )}
-                <div>
-                  <h1 className="text-sm font-semibold text-foreground truncate max-w-[200px]">
-                    {teamName}
-                  </h1>
-                </div>
-              </div>
-
-              {/* Selected File Indicator */}
-              {selectedFile && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 max-w-[140px]"
-                >
-                  <FileText className="w-3 h-3 text-primary shrink-0" />
-                  <span className="text-[10px] font-medium text-primary truncate">
-                    {selectedFile.name}
-                  </span>
-                  <button
-                    onClick={() => setSelectedFile(null)}
-                    className="p-0.5 rounded-full hover:bg-primary/20 transition-colors shrink-0"
-                  >
-                    <X className="w-2.5 h-2.5 text-primary" />
-                  </button>
-                </motion.div>
-              )}
-            </header>
-
-            {/* Chat Content */}
-            <div className="flex-1 overflow-hidden">
-              <NotebookChat
-                ref={chatRef}
-                teamId={teamId}
-                teamName={teamName}
-                teamLogo={teamLogo}
-                selectedFile={selectedFile}
-                onDeselectFile={() => setSelectedFile(null)}
-                language={language}
-                sessionId={sessionId}
+            {selectedFile ? (
+              <NotebookFileDetailPanel
+                file={selectedFile}
+                scope="public"
+                onClose={() => setSelectedFile(null)}
+                onAskAI={(file) => {
+                  setSelectedFile(null);
+                  setMobilePane("chat");
+                  window.setTimeout(() => {
+                    chatRef.current?.sendMessage(`Help me understand "${file.name}".`, file);
+                  }, 0);
+                }}
               />
-            </div>
+            ) : (
+              <>
+                <header className="h-14 px-4 flex items-center justify-between border-b border-border/30 bg-background/40 backdrop-blur-sm">
+                  <div className="flex items-center gap-3 relative">
+                    {teamLogo ? (
+                      <Image
+                        src={teamLogo}
+                        alt={teamName}
+                        width={28}
+                        height={28}
+                        className="w-7 h-7 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <div className="w-7 h-7 rounded-lg flex items-center justify-center">
+                        <Image src="/logo-icon.png" alt="Klever" width={28} height={28} className="w-7 h-7 rounded-lg object-cover p-0.5" />
+                      </div>
+                    )}
+                    <div>
+                      <h1 className="text-sm font-semibold text-foreground truncate max-w-[200px]">
+                        {teamName}
+                      </h1>
+                    </div>
+                  </div>
+                </header>
+
+                <div className="flex-1 overflow-hidden">
+                  <NotebookChat
+                    ref={chatRef}
+                    teamId={teamId}
+                    teamName={teamName}
+                    teamLogo={teamLogo}
+                    selectedFile={null}
+                    onDeselectFile={() => setSelectedFile(null)}
+                    language={language}
+                    sessionId={sessionId}
+                  />
+                </div>
+              </>
+            )}
           </div>
 
         </div>
