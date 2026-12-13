@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   detectUploadQualityIssues,
   findIndexedMatch,
+  libraryNeedsReindex,
   markdownLibraryName,
   normalizeLibraryKey,
   relativePathFromObjectPath,
@@ -24,6 +25,13 @@ test("strips teams/{id}/ from object paths", () => {
     relativePathFromObjectPath("teams/abc/Folder/file.pdf", "abc"),
     "Folder/file.pdf"
   );
+});
+
+test("libraryNeedsReindex covers pending and error", () => {
+  assert.equal(libraryNeedsReindex("pending"), true);
+  assert.equal(libraryNeedsReindex("error"), true);
+  assert.equal(libraryNeedsReindex("indexed"), false);
+  assert.equal(libraryNeedsReindex("updated"), false);
 });
 
 test("markdownLibraryName swaps the extension", () => {

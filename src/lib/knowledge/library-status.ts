@@ -33,6 +33,12 @@ export function findIndexedMatch(
   );
 }
 
+const INDEXED_STATUSES = new Set(["indexed", "updated", "skipped"]);
+
+export function libraryNeedsReindex(status: string): boolean {
+  return !INDEXED_STATUSES.has(status);
+}
+
 export function markdownLibraryName(originalName: string): string {
   const trimmed = originalName.trim();
   const lastDot = trimmed.lastIndexOf(".");

@@ -14,6 +14,7 @@ export type LibraryRow = {
   ingest_status: string;
   last_synced_at: string | null;
   last_error: string | null;
+  object_path?: string | null;
   data_connector_bindings?: LibraryBinding | null;
 };
 
@@ -70,6 +71,7 @@ export function mergeLibraryEntries(
       ingest_status: indexedMatch ? "indexed" : "pending",
       last_synced_at: indexedMatch?.lastIndexed ?? null,
       last_error: null,
+      object_path: indexedMatch?.objectPath ?? relativePath,
       data_connector_bindings: null,
     });
   }
@@ -83,6 +85,7 @@ export function mergeLibraryEntries(
       ingest_status: "indexed",
       last_synced_at: info.lastIndexed,
       last_error: null,
+      object_path: info.objectPath ?? null,
       data_connector_bindings: null,
     });
   }
