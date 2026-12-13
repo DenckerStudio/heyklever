@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  capChunksPerFile,
   isClientVisible,
   keywordScore,
   keywordTerms,
@@ -36,4 +37,17 @@ test("isClientVisible keeps public and restricted only", () => {
   assert.equal(isClientVisible({ visibility_scope: "restricted" }), true);
   assert.equal(isClientVisible({ visibility_scope: "internal" }), false);
   assert.equal(isClientVisible({}), false);
+});
+
+test("capChunksPerFile limits total and per-file counts", () => {
+  const chunks = [
+    { content: "a1", fileName: "a.pdf", score: 0.9 },
+    { content: "a2", fileName: "a.pdf", score: 0.8 },
+    { content: "a3", fileName: "a.pdf", score: 0.7 },
+    { content: "b1", fileName: "b.pdf", score: 0.85 },
+    { content: "c1", fileName: "c.pdf", score: 0.6 },
+  ];
+  const capped = capChunksPerFile(chunks, 3, 2);
+  assert.equal(capped.length, 3);
+  assert.equal(capped.filter((c) => c.fileName === "a.pdf").length, 2);
 });

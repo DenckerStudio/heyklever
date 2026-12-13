@@ -33,6 +33,11 @@ SUPABASE_STORAGE_BUCKET
 # Override only for a local WhisperLive server.
 NEXT_PUBLIC_WHISPER_WS_URL=wss://whisper.heyklever.app
 
+# Kiosk guide synthesis (Ollama OpenAI-compatible API — not api.openai.com)
+OLLAMA_OPENAI_BASE_URL=http://127.0.0.1:11434/v1
+KIOSK_GUIDE_MODEL=llama3.2
+OLLAMA_API_KEY=ollama
+
 # Optional overrides for Qdrant
 USE_QDRANT=true
 QDRANT_URL=http://localhost:6333

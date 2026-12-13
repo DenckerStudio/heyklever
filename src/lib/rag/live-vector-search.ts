@@ -6,6 +6,12 @@ export interface LiveSearchHit {
   score: number;
 }
 
+export interface RetrievedChunk {
+  content: string;
+  fileName: string;
+  score: number;
+}
+
 export type SearchVisibility = "client" | "team";
 
 const DEFAULT_EMBED_URL = "https://n8n.heyklever.app/webhook/kiosk-embed";
@@ -80,12 +86,23 @@ function visibilityFilter(visibility: SearchVisibility): Record<string, string> 
   }
 }
 
+function resolveFileName(metadata: Record<string, unknown>): string {
+  return typeof metadata.file_name === "string" && metadata.file_name ? metadata.file_name : "Dokument";
+}
+
 function toHit(row: DocumentRow, score: number): LiveSearchHit | null {
   const content = String(row.content ?? "").trim();
   if (!content) return null;
   const metadata = asRecord(row.metadata);
-  const fileName = typeof metadata.file_name === "string" && metadata.file_name ? metadata.file_name : "Dokument";
+  const fileName = resolveFileName(metadata);
   return { fileName, snippet: snippetFrom(content), score };
+}
+
+function toChunk(row: DocumentRow, score: number): RetrievedChunk | null {
+  const content = String(row.content ?? "").trim();
+  if (!content) return null;
+  const metadata = asRecord(row.metadata);
+  return { content, fileName: resolveFileName(metadata), score };
 }
 
 function escapeIlike(term: string): string {
@@ -144,6 +161,102 @@ function dedupeHits(hits: LiveSearchHit[], limit: number): LiveSearchHit[] {
   return [...byFile.values()].sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
+export function capChunksPerFile(chunks: RetrievedChunk[], limit: number, maxPerFile: number): RetrievedChunk[] {
+  const perFile = new Map<string, number>();
+  const sorted = [...chunks].sort((a, b) => b.score - a.score);
+  const out: RetrievedChunk[] = [];
+  for (const chunk of sorted) {
+    const count = perFile.get(chunk.fileName) ?? 0;
+    if (count >= maxPerFile) continue;
+    perFile.set(chunk.fileName, count + 1);
+    out.push(chunk);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function fetchMatchingDocumentRows(input: {
+  teamId: string;
+  query: string;
+  visibility: SearchVisibility;
+  matchCount: number;
+}): Promise<DocumentRow[]> {
+  const admin = createSupabaseAdminClient();
+  const embedding = await embedQuery(input.query);
+
+  if (embedding) {
+    const { data, error } = await admin.rpc("match_documents", {
+      query_embedding: embedding,
+      match_count: input.matchCount,
+      filter: { team_id: input.teamId, ...visibilityFilter(input.visibility) },
+    });
+    if (error) {
+      console.error("match_documents live search", { teamId: input.teamId, message: error.message });
+    } else if ((data ?? []).length > 0) {
+      return (data ?? []) as DocumentRow[];
+    }
+  }
+
+  const terms = keywordTerms(input.query);
+  const primary = terms[0];
+  if (!primary) return [];
+  const { data, error } = await admin
+    .from("documents")
+    .select("content, metadata")
+    .eq("metadata->>team_id", input.teamId)
+    .ilike("content", `%${escapeIlike(primary)}%`)
+    .limit(40);
+  if (error) {
+    console.error("keyword live search", { teamId: input.teamId, message: error.message });
+    return [];
+  }
+  return (data ?? []).map((row) => ({
+    ...row,
+    similarity: keywordScore(String(row.content ?? ""), terms),
+  }));
+}
+
+function rowsToChunks(
+  rows: DocumentRow[],
+  input: { visibility: SearchVisibility; allowedFileIds: string[] | null },
+): RetrievedChunk[] {
+  const chunks: RetrievedChunk[] = [];
+  for (const row of rows) {
+    const metadata = asRecord(row.metadata);
+    if (input.visibility === "client" && !isClientVisible(metadata)) continue;
+    if (!matchesAllowedFile({ ...metadata, metadata }, input.allowedFileIds)) continue;
+    const score = typeof row.similarity === "number" ? row.similarity : 0;
+    const chunk = toChunk(row, score);
+    if (chunk) chunks.push(chunk);
+  }
+  return chunks;
+}
+
+export async function searchTeamChunksForSynthesis(input: {
+  teamId: string;
+  query: string;
+  context?: "public" | "private";
+  visibility?: SearchVisibility;
+  limit?: number;
+  maxPerFile?: number;
+  allowedFileIds?: string[] | null;
+}): Promise<RetrievedChunk[]> {
+  const limit = input.limit ?? 20;
+  const maxPerFile = input.maxPerFile ?? 4;
+  const visibility = resolveVisibility(input);
+  const rows = await fetchMatchingDocumentRows({
+    teamId: input.teamId,
+    query: input.query,
+    visibility,
+    matchCount: Math.max(limit * 3, 60),
+  });
+  const chunks = rowsToChunks(rows, {
+    visibility,
+    allowedFileIds: input.allowedFileIds ?? null,
+  });
+  return capChunksPerFile(chunks, limit, maxPerFile);
+}
+
 export async function searchTeamVectors(input: {
   teamId: string;
   query: string;
@@ -154,42 +267,12 @@ export async function searchTeamVectors(input: {
 }): Promise<LiveSearchHit[]> {
   const limit = input.limit ?? 4;
   const visibility = resolveVisibility(input);
-  const admin = createSupabaseAdminClient();
-  const embedding = await embedQuery(input.query);
-
-  let rows: DocumentRow[] = [];
-  if (embedding) {
-    const { data, error } = await admin.rpc("match_documents", {
-      query_embedding: embedding,
-      match_count: Math.max(limit * 4, 12),
-      filter: { team_id: input.teamId, ...visibilityFilter(visibility) },
-    });
-    if (error) {
-      console.error("match_documents live search", { teamId: input.teamId, message: error.message });
-    } else {
-      rows = (data ?? []) as DocumentRow[];
-    }
-  }
-
-  if (rows.length === 0) {
-    const terms = keywordTerms(input.query);
-    const primary = terms[0];
-    if (!primary) return [];
-    const { data, error } = await admin
-      .from("documents")
-      .select("content, metadata")
-      .eq("metadata->>team_id", input.teamId)
-      .ilike("content", `%${escapeIlike(primary)}%`)
-      .limit(40);
-    if (error) {
-      console.error("keyword live search", { teamId: input.teamId, message: error.message });
-      return [];
-    }
-    rows = (data ?? []).map((row) => ({
-      ...row,
-      similarity: keywordScore(String(row.content ?? ""), terms),
-    }));
-  }
+  const rows = await fetchMatchingDocumentRows({
+    teamId: input.teamId,
+    query: input.query,
+    visibility,
+    matchCount: Math.max(limit * 4, 12),
+  });
 
   const hits: LiveSearchHit[] = [];
   for (const row of rows) {
