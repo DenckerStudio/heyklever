@@ -204,6 +204,11 @@ export function NotebookLayout({
   
   // Keep view mode preference
   const [filesViewMode, setFilesViewMode] = useState<"grid" | "list">("grid");
+  const [visibility, setVisibility] = useState<"all" | "public" | "private" | "restricted">("all");
+  const [mobilePane, setMobilePane] = useState<"files" | "chat">("files");
+  const [isNarrow, setIsNarrow] = useState(false);
+  const [hasLegacyFolders, setHasLegacyFolders] = useState(false);
+  const [flattening, setFlattening] = useState(false);
 
   // Save layout preferences to localStorage whenever they change
   useEffect(() => {
@@ -216,6 +221,33 @@ export function NotebookLayout({
       console.error('Error saving layout preferences:', error);
     }
   }, [filesViewMode]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const apply = () => setIsNarrow(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/storage/list?scope=public&visibility=all&path=")
+      .then((response) => response.json())
+      .then((data) => {
+        if (cancelled) return;
+        const names = ((data.files ?? []) as { type?: string; name?: string }[])
+          .filter((item) => item.type === "folder")
+          .map((item) => item.name || "");
+        setHasLegacyFolders(names.some((name) => name === "Public" || name === "Private" || name === "Members" || name === "members"));
+      })
+      .catch(() => {
+        if (!cancelled) setHasLegacyFolders(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [flattening]);
 
   // File selection
   const [selectedFile, setSelectedFile] = useState<DriveItem | null>(null);
@@ -377,7 +409,7 @@ export function NotebookLayout({
     setIsDeletingSubfolder(true);
     try {
       const params = new URLSearchParams({
-        scope: 'private', // Subfolders are always in private context in NotebookLayout
+        scope: 'public',
         path: deletingSubfolder.path,
         isFolder: 'true',
       });
@@ -516,7 +548,7 @@ export function NotebookLayout({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scope: 'private',
+          scope: 'public',
           path: parentPath,
           folderName: newFolderName.trim(),
         }),
@@ -546,7 +578,7 @@ export function NotebookLayout({
               fileName: '.metadata.json',
               fileSize: metadataBlob.size,
               contentType: 'application/json',
-              scope: 'private',
+              scope: 'public',
               path: newFolderPath,
             }),
           });
@@ -668,11 +700,31 @@ export function NotebookLayout({
         {/* Subtle background pattern */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/5 via-transparent to-transparent pointer-events-none" />
 
+        <div className="md:hidden flex items-center gap-2 px-3 py-2 border-b border-border/40 bg-background/80 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobilePane("files")}
+            className={cn("flex-1 rounded-lg px-3 py-2 text-sm font-medium", mobilePane === "files" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
+          >
+            Files
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane("chat")}
+            className={cn("flex-1 rounded-lg px-3 py-2 text-sm font-medium", mobilePane === "chat" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
+          >
+            Chat
+          </button>
+        </div>
+
         {/* Main Content: 2 Columns */}
         <div className="flex-1 flex overflow-hidden relative z-10">
           
           {/* Left Column: File Browser (Flexible Width) */}
-          <div className="flex-1 flex flex-col min-w-0 bg-background/50 backdrop-blur-sm relative border-r border-border/40">
+          <div className={cn(
+            "flex-1 flex flex-col min-w-0 bg-background/50 backdrop-blur-sm relative border-r border-border/40",
+            isNarrow && mobilePane === "chat" && "hidden"
+          )}>
             {/* If inside a folder, show Breadcrumb Header & Folder Content */}
             {expandedFolder ? (
               <div className="flex-1 flex flex-col overflow-hidden">
@@ -1095,7 +1147,7 @@ export function NotebookLayout({
               /* Root View (NotebookFolderView) */
               <div className="flex-1 flex flex-col overflow-hidden">
                 {/* Header */}
-                <div className="h-14 px-4 flex items-center justify-between border-b border-border/30 bg-background/40 backdrop-blur-sm shrink-0">
+                <div className="min-h-14 px-4 py-2 flex items-center justify-between gap-2 flex-wrap border-b border-border/30 bg-background/40 backdrop-blur-sm shrink-0">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-xl bg-primary/10 text-primary">
                       <FolderOpen className="w-5 h-5" />
@@ -1111,6 +1163,21 @@ export function NotebookLayout({
                   </div>
                   
                   <div className="flex items-center gap-2">
+                    <div className="flex items-center bg-muted/50 rounded-lg p-1">
+                      {(["all", "public", "private", "restricted"] as const).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => setVisibility(option)}
+                          className={cn(
+                            "px-2 py-1 text-xs rounded-md capitalize",
+                            visibility === option ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+                          )}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
                     <div className="flex items-center bg-muted/50 rounded-lg p-1">
                       <Button
                         variant={filesViewMode === "list" ? "secondary" : "ghost"}
@@ -1136,9 +1203,31 @@ export function NotebookLayout({
                 
                 {/* File Browser Content */}
                 <div className="flex-1 overflow-hidden p-2">
+                  {hasLegacyFolders && (
+                    <div className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p>Public, Private, and personal folders can be merged into one library. Visibility stays on each file.</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={flattening}
+                        onClick={() => {
+                          setFlattening(true);
+                          void fetch("/api/storage/flatten-legacy", { method: "POST" })
+                            .finally(() => {
+                              setFlattening(false);
+                              void folderViewRef.current?.refreshFolders();
+                            });
+                        }}
+                      >
+                        {flattening ? "Merging…" : "Merge folders"}
+                      </Button>
+                    </div>
+                  )}
                   <NotebookFolderView
                     ref={folderViewRef}
-                    scope="private"
+                    scope="public"
+                    visibility={visibility}
                     onFileSelect={(file) => {
                       handleFileSelect(file);
                     }}
@@ -1154,7 +1243,10 @@ export function NotebookLayout({
 
           {/* Resizer Handle */}
           <div
-            className="w-1 hover:w-1.5 cursor-col-resize bg-transparent hover:bg-primary/20 active:bg-primary/40 transition-all z-50 flex items-center justify-center group"
+            className={cn(
+              "w-1 hover:w-1.5 cursor-col-resize bg-transparent hover:bg-primary/20 active:bg-primary/40 transition-all z-50 items-center justify-center group",
+              isNarrow ? "hidden" : "flex"
+            )}
             onMouseDown={startResizing}
           >
              <div className="w-0.5 h-8 bg-border/50 rounded-full group-hover:bg-primary/50 transition-colors" />
@@ -1163,8 +1255,11 @@ export function NotebookLayout({
           {/* Right Column: Chat (Resizable) */}
           <div 
             ref={sidebarRef}
-            style={{ width: chatWidth }} 
-            className="flex flex-col border-l border-border/40 bg-background/80 backdrop-blur-sm relative"
+            style={{ width: isNarrow ? "100%" : chatWidth }} 
+            className={cn(
+              "flex flex-col border-l border-border/40 bg-background/80 backdrop-blur-sm relative",
+              isNarrow && mobilePane === "files" && "hidden"
+            )}
           >
             {/* Chat Header */}
             <header className="h-14 px-4 flex items-center justify-between border-b border-border/30 bg-background/40 backdrop-blur-sm">

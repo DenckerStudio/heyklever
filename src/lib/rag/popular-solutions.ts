@@ -39,7 +39,7 @@ export async function findPopularSolutions(input: {
   const counts = new Map<string, { query: string; count: number }>();
   for (const row of data ?? []) {
     const query = String(row.query_text ?? "").replace(/\s+/g, " ").trim();
-    if (query.length < 8) continue;
+    if (query.length < 3) continue;
     const key = query.toLowerCase();
     const existing = counts.get(key);
     if (existing) {

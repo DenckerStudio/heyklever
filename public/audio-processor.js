@@ -5,7 +5,7 @@ class AudioProcessor extends AudioWorkletProcessor {
     super();
     this.ratio = sampleRate / TARGET_SAMPLE_RATE;
     this.time = 0;
-    this.chunkSize = 4096;
+    this.chunkSize = 2048;
     this.chunk = new Float32Array(this.chunkSize);
     this.chunkIdx = 0;
   }

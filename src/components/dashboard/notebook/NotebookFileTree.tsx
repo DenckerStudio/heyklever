@@ -32,8 +32,12 @@ interface SupabaseStorageFile {
   updated_at?: string;
 }
 
-export function NotebookFileTree({ onFileSelect, selectedFileId }: NotebookFileTreeProps) {
-  const [scope] = useState<"public" | "private">("private");
+export function NotebookFileTree({
+  onFileSelect,
+  selectedFileId,
+  scope = "public",
+  visibility = "all",
+}: NotebookFileTreeProps & { scope?: "public" | "private"; visibility?: "all" | "public" | "private" | "restricted" }) {
   const [viewMode, setViewMode] = useState<"folder" | "tree">("folder");
 
   return (
@@ -78,13 +82,15 @@ export function NotebookFileTree({ onFileSelect, selectedFileId }: NotebookFileT
         {viewMode === "folder" ? (
           <NotebookFolderView 
             scope={scope}
+            visibility={visibility}
             onFileSelect={onFileSelect}
             selectedFileId={selectedFileId}
           />
         ) : (
           <div className="h-full overflow-y-auto px-3 pb-4 scrollbar-thin">
             <FileTreeRoot 
-              scope={scope} 
+              scope={scope}
+              visibility={visibility}
               onFileSelect={onFileSelect}
               selectedFileId={selectedFileId}
             />
@@ -96,11 +102,13 @@ export function NotebookFileTree({ onFileSelect, selectedFileId }: NotebookFileT
 }
 
 function FileTreeRoot({ 
-  scope, 
+  scope,
+  visibility,
   onFileSelect,
   selectedFileId 
 }: { 
   scope: "public" | "private";
+  visibility: "all" | "public" | "private" | "restricted";
   onFileSelect: (file: DriveItem | null) => void;
   selectedFileId?: string;
 }) {
@@ -116,7 +124,7 @@ function FileTreeRoot({
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch(`/api/storage/list?scope=${scope}&path=`);
+      const response = await fetch(`/api/storage/list?scope=${scope}&visibility=${visibility}&path=`);
       
       if (!response.ok) {
         throw new Error(`Failed to fetch files`);
@@ -147,7 +155,7 @@ function FileTreeRoot({
     } finally {
       setLoading(false);
     }
-  }, [scope, refreshKey]);
+  }, [scope, visibility, refreshKey]);
 
   useEffect(() => {
     fetchRoot();
@@ -191,6 +199,7 @@ function FileTreeRoot({
           key={item.id} 
           item={item} 
           scope={scope}
+          visibility={visibility}
           level={0}
           onFileSelect={onFileSelect}
           selectedFileId={selectedFileId}
@@ -203,7 +212,8 @@ function FileTreeRoot({
 
 function TreeItem({ 
   item, 
-  scope, 
+  scope,
+  visibility,
   level, 
   onFileSelect,
   selectedFileId,
@@ -211,6 +221,7 @@ function TreeItem({
 }: { 
   item: DriveItem; 
   scope: "public" | "private";
+  visibility: "all" | "public" | "private" | "restricted";
   level: number;
   onFileSelect: (file: DriveItem | null) => void;
   selectedFileId?: string;
@@ -235,7 +246,7 @@ function TreeItem({
     if (!expanded && !hasLoaded) {
       try {
         setLoading(true);
-        const response = await fetch(`/api/storage/list?scope=${scope}&path=${encodeURIComponent(fullPath)}`);
+        const response = await fetch(`/api/storage/list?scope=${scope}&visibility=${visibility}&path=${encodeURIComponent(fullPath)}`);
         const data = await response.json();
         
         const storageItems: DriveItem[] = (data.files || []).map((file: SupabaseStorageFile) => ({
@@ -320,6 +331,7 @@ function TreeItem({
                 key={child.id}
                 item={child}
                 scope={scope}
+                visibility={visibility}
                 level={level + 1}
                 onFileSelect={onFileSelect}
                 selectedFileId={selectedFileId}

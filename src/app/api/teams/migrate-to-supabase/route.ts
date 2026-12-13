@@ -44,11 +44,7 @@ export async function POST(_req: NextRequest) {
         continue;
       }
 
-      // Create pseudo-folders
-      const publicPath = `${basePath}/Public/.keep`;
-      const privatePath = `${basePath}/Private/.keep`;
-      await admin.storage.from(bucket).upload(publicPath, "", { upsert: true, contentType: "text/plain" }).catch(() => {});
-      await admin.storage.from(bucket).upload(privatePath, "", { upsert: true, contentType: "text/plain" }).catch(() => {});
+      await admin.storage.from(bucket).upload(`${basePath}/.keep`, "", { upsert: true, contentType: "text/plain" }).catch(() => {});
 
       // Namespaces
       const teamCode = (team.id as string).substring(0, 8).toUpperCase();
@@ -67,8 +63,8 @@ export async function POST(_req: NextRequest) {
           pinecone_namespace: mainNamespace,
           public_namespace: publicNamespace,
           private_namespace: privateNamespace,
-          public_folder_id: `${basePath}/Public`,
-          private_folder_id: `${basePath}/Private`,
+          public_folder_id: basePath,
+          private_folder_id: basePath,
         });
 
       if (insertErr) {

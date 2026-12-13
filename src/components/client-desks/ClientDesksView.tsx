@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BarChart3, Headset } from "lucide-react";
 import { KioskKnowledgePanel } from "@/components/kiosk/KioskKnowledgePanel";
+import { DeskGroupsPanel } from "@/components/client-desks/DeskGroupsPanel";
 import { ClientUrlManager } from "@/components/settings/ClientUrlManager";
 import { Button } from "@/components/ui/button";
 import { useTeams } from "@/lib/hooks/useTeams";
@@ -52,6 +53,7 @@ export function ClientDesksView() {
         ) : (
           <>
             <KioskKnowledgePanel teamId={currentTeam.id} canAdmin={canAdmin} />
+            {canAdmin && <DeskGroupsPanel teamId={currentTeam.id} />}
             <ClientUrlManager teamId={currentTeam.id} />
           </>
         )}

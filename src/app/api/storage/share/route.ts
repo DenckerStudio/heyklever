@@ -79,18 +79,23 @@ export async function GET(req: NextRequest) {
     const bucket = teamFolder.storage_bucket || process.env.SUPABASE_STORAGE_BUCKET || "team-files";
     const admin = createClient(supabaseUrl, serviceKey, secretSupabaseClientOptions(serviceKey));
 
-    let baseFolderPath = data.scope === "public" ? teamFolder.public_folder_id : teamFolder.private_folder_id;
-    if (!baseFolderPath) {
-      const teamBasePath = teamFolder.folder_id || `teams/${data.team_id}`;
-      baseFolderPath = `${teamBasePath}/${data.scope === "public" ? "Public" : "Private"}`;
+    const teamBasePath = teamFolder.folder_id || `teams/${data.team_id}`;
+    const legacyRoot = data.scope === "public" ? "Public" : "Private";
+    const candidates = [
+      `${teamBasePath}/${data.object_path}`,
+      `${teamBasePath}/${legacyRoot}/${data.object_path}`,
+    ];
+    let fileData: Blob | null = null;
+    let downloadError: { message: string } | null = null;
+    for (const fullPath of candidates) {
+      const downloaded = await admin.storage.from(bucket).download(fullPath);
+      if (downloaded.data) {
+        fileData = downloaded.data;
+        downloadError = null;
+        break;
+      }
+      downloadError = downloaded.error;
     }
-    if (!baseFolderPath.includes(data.scope === "public" ? "Public" : "Private")) {
-      const teamBasePath = teamFolder.folder_id || `teams/${data.team_id}`;
-      baseFolderPath = `${teamBasePath}/${data.scope === "public" ? "Public" : "Private"}`;
-    }
-
-    const fullPath = `${baseFolderPath}/${data.object_path}`;
-    const { data: fileData, error: downloadError } = await admin.storage.from(bucket).download(fullPath);
     
     if (downloadError || !fileData) {
       return NextResponse.json({ error: "Failed to download file" }, { status: 500 });

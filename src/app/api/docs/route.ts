@@ -29,17 +29,14 @@ export async function GET(req: NextRequest) {
       .eq("team_id", teamId)
       .order("created_at", { ascending: false });
 
-    if (type === "team") {
+    if (type === "team" || type === "personal") {
+      const libraryPath = `teams/${teamId}/AI-Docs/%`;
       const publicPath = `teams/${teamId}/Public/AI-Docs/%`;
       const privatePath = `teams/${teamId}/Private/AI-Docs/%`;
-      
-      // Filter by object_path matching either pattern
-      query = query.or(`object_path.like.${publicPath},object_path.like.${privatePath}`);
-
-    } else if (type === "personal") {
       const personalPath = `teams/${teamId}/members/${user.id}/AI-Docs/%`;
-      
-      query = query.like("object_path", personalPath);
+      query = query.or(
+        `object_path.like.${libraryPath},object_path.like.${publicPath},object_path.like.${privatePath},object_path.like.${personalPath}`
+      );
     } else {
       return NextResponse.json({ error: "Invalid type" }, { status: 400 });
     }

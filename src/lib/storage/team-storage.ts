@@ -73,12 +73,9 @@ export function resolveObjectKey(
   userId?: string
 ): string {
   const rel = relativePath.replace(/^\/+/, "").replace(/\/+$/, "");
-
-  if (scope === "members" && userId) {
-    const memberBase = `${ctx.basePath}/Members/${userId}`;
-    return rel ? `${memberBase}/${rel}` : memberBase;
-  }
-
+  // Personal and Public/Private roots are retired. Visibility is metadata, not a folder.
+  void scope;
+  void userId;
   return rel ? `${ctx.basePath}/${rel}` : ctx.basePath;
 }
 
@@ -89,10 +86,9 @@ export function resolveListPrefix(
   path: string,
   userId?: string
 ): { storagePrefix: string; displayPrefix: string } {
-  let basePrefix = "";
-  if (scope === "members" && userId) {
-    basePrefix = `Members/${userId}`;
-  }
+  void scope;
+  void userId;
+  const basePrefix = "";
   const displayPrefix = path
     ? basePrefix
       ? `${basePrefix}/${path}`

@@ -74,7 +74,7 @@ export function classifyUtterance(transcript: string): ClassifiedUtterance {
   const intent: KioskIntent = match?.intent ?? "other";
   const urgent = /haster|urgent|kritisk|critical|låst|locked|kan ikke jobbe|can't work/i.test(searchQuery);
   const urgency: KioskUrgency = intent === "phishing" || urgent ? "high" : "normal";
-  const shouldSearch = intent === "other" ? searchQuery.length >= 12 : searchQuery.length >= 3;
+  const shouldSearch = intent === "other" ? searchQuery.length >= 6 : searchQuery.length >= 3;
   return { intent, urgency, searchQuery, shouldSearch };
 }
 
