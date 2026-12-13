@@ -37,3 +37,8 @@ test("marks storage files indexed when object_path relative match exists", () =>
   const merged = mergeLibraryEntries([], lookup, ["Wifi.pdf"]);
   assert.equal(merged.find((f) => f.file_name === "Wifi.pdf")?.ingest_status, "indexed");
 });
+
+test("storage rows include object_path for reindex", () => {
+  const merged = mergeLibraryEntries([], new Map(), ["guides/wifi.pdf"]);
+  assert.equal(merged[0]?.object_path, "guides/wifi.pdf");
+});

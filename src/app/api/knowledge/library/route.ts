@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
 
   const { data: connectorRows, error: connectorError } = await ctx.supabase
     .from("data_connector_files")
-    .select("*, data_connector_bindings(path_label, provider)")
+    .select("*, canonical_file_id, data_connector_bindings(path_label, provider)")
     .eq("team_id", ctx.teamId)
     .is("deleted_at", null)
     .order("last_synced_at", { ascending: false, nullsFirst: false })
@@ -92,7 +92,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const connectorFiles = (connectorRows ?? []) as LibraryRow[];
+  const connectorFiles = ((connectorRows ?? []) as Array<LibraryRow & { canonical_file_id?: string }>).map(
+    (file) => ({
+      ...file,
+      object_path: file.object_path ?? file.canonical_file_id ?? null,
+    })
+  );
   const files = mergeLibraryEntries(connectorFiles, lookup, storageRelativePaths);
 
   const { data: runs } = await ctx.supabase
