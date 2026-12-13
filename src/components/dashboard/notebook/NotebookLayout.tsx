@@ -207,9 +207,6 @@ export function NotebookLayout({
   const [visibility, setVisibility] = useState<"all" | "public" | "private" | "restricted">("all");
   const [mobilePane, setMobilePane] = useState<"files" | "chat">("files");
   const [isNarrow, setIsNarrow] = useState(false);
-  const [hasLegacyFolders, setHasLegacyFolders] = useState(false);
-  const [flattening, setFlattening] = useState(false);
-
   // Save layout preferences to localStorage whenever they change
   useEffect(() => {
     try {
@@ -229,25 +226,6 @@ export function NotebookLayout({
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/storage/list?scope=public&visibility=all&path=")
-      .then((response) => response.json())
-      .then((data) => {
-        if (cancelled) return;
-        const names = ((data.files ?? []) as { type?: string; name?: string }[])
-          .filter((item) => item.type === "folder")
-          .map((item) => item.name || "");
-        setHasLegacyFolders(names.some((name) => name === "Public" || name === "Private" || name === "Members" || name === "members"));
-      })
-      .catch(() => {
-        if (!cancelled) setHasLegacyFolders(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [flattening]);
 
   // File selection
   const [selectedFile, setSelectedFile] = useState<DriveItem | null>(null);
@@ -1203,27 +1181,6 @@ export function NotebookLayout({
                 
                 {/* File Browser Content */}
                 <div className="flex-1 overflow-hidden p-2">
-                  {hasLegacyFolders && (
-                    <div className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <p>Public, Private, and personal folders can be merged into one library. Visibility stays on each file.</p>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={flattening}
-                        onClick={() => {
-                          setFlattening(true);
-                          void fetch("/api/storage/flatten-legacy", { method: "POST" })
-                            .finally(() => {
-                              setFlattening(false);
-                              void folderViewRef.current?.refreshFolders();
-                            });
-                        }}
-                      >
-                        {flattening ? "Merging…" : "Merge folders"}
-                      </Button>
-                    </div>
-                  )}
                   <NotebookFolderView
                     ref={folderViewRef}
                     scope="public"
