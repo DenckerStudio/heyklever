@@ -40,15 +40,24 @@ export function LibraryView({ teamId }: { teamId: string }) {
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [runs, setRuns] = useState<ConnectorRun[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showUpload, setShowUpload] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await fetch("/api/connectors/files");
+      const res = await fetch("/api/knowledge/library");
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(typeof data.error === "string" ? data.error : "Could not load library");
+      }
       setFiles(data.files ?? []);
       setRuns(data.runs ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load library");
+      setFiles([]);
+      setRuns([]);
     } finally {
       setLoading(false);
     }
@@ -64,7 +73,7 @@ export function LibraryView({ teamId }: { teamId: string }) {
         <div>
           <h2 className="text-lg font-semibold">Library</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Everything currently indexed. Updated files replace the previous version.
+            Synced connectors and files in team storage. Indexed items are ready for search and desks.
           </p>
         </div>
         <div className="flex gap-2">
@@ -83,6 +92,8 @@ export function LibraryView({ teamId }: { teamId: string }) {
           <DataIngestionPanel teamId={teamId} onSuccess={() => void load()} />
         </div>
       )}
+
+      {error && <p className="text-sm text-destructive">{error}</p>}
 
       {runs[0] && (
         <p className="text-xs text-muted-foreground">
@@ -111,7 +122,9 @@ export function LibraryView({ teamId }: { teamId: string }) {
                 <p className="text-xs text-muted-foreground truncate">
                   {file.data_connector_bindings
                     ? `${providerLabel(file.data_connector_bindings.provider)} · ${file.data_connector_bindings.path_label}`
-                    : "Uploaded"}
+                    : file.id.startsWith("storage:")
+                      ? "Team storage"
+                      : "Uploaded"}
                   {file.last_synced_at ? ` · ${new Date(file.last_synced_at).toLocaleString()}` : ""}
                 </p>
                 {file.last_error && <p className="text-xs text-destructive">{file.last_error}</p>}
