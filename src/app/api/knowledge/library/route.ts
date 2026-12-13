@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { isTeamContext, requireTeamContext } from "@/lib/connectors/team-context";
 import { mergeLibraryEntries, type LibraryRow } from "@/lib/knowledge/build-library";
 import {
-  normalizeLibraryKey,
-  relativePathFromObjectPath,
-  type IndexedLookup,
-  type LibraryIndexInfo,
+  DOCUMENTS_INDEX_SELECT,
+  indexedLookupFromDocumentRows,
 } from "@/lib/knowledge/library-status";
 import { getTeamStorageContext, listAllObjectKeysUnderPrefix } from "@/lib/storage/team-storage";
 
@@ -17,14 +15,6 @@ function storageRelativePath(basePath: string, objectKey: string): string | null
   const rel = objectKey.slice(normalizedBase.length + 1);
   if (!rel || rel.endsWith(".keep") || rel.includes("/.keep")) return null;
   return rel;
-}
-
-function setLookup(map: Map<string, LibraryIndexInfo>, key: string, info: LibraryIndexInfo) {
-  const normalized = normalizeLibraryKey(key);
-  const existing = map.get(normalized);
-  if (!existing || (info.lastIndexed && info.lastIndexed > existing.lastIndexed)) {
-    map.set(normalized, info);
-  }
 }
 
 export async function GET(req: NextRequest) {
@@ -45,35 +35,16 @@ export async function GET(req: NextRequest) {
 
   const { data: docRows, error: docError } = await ctx.supabase
     .from("documents")
-    .select("metadata, created_at")
+    .select(DOCUMENTS_INDEX_SELECT)
     .eq("metadata->>team_id", ctx.teamId)
     .limit(2000);
 
   if (docError) {
     console.error("knowledge library documents", { teamId: ctx.teamId, message: docError.message });
+    return NextResponse.json({ error: "Could not load indexed files" }, { status: 500 });
   }
 
-  const lookup: IndexedLookup = {
-    byName: new Map(),
-    byRelativePath: new Map(),
-    byObjectPath: new Map(),
-  };
-
-  for (const row of docRows ?? []) {
-    const meta = (row.metadata as Record<string, unknown> | null) ?? {};
-    const fileName = typeof meta.file_name === "string" ? meta.file_name : "";
-    const objectPath = typeof meta.object_path === "string" ? meta.object_path : "";
-    const updated =
-      (typeof meta.updated_at === "string" ? meta.updated_at : null) ??
-      (typeof row.created_at === "string" ? row.created_at : null) ??
-      "";
-    const info: LibraryIndexInfo = { lastIndexed: updated, objectPath: objectPath || undefined };
-    if (fileName) setLookup(lookup.byName, fileName, info);
-    if (objectPath) {
-      setLookup(lookup.byObjectPath, objectPath, info);
-      setLookup(lookup.byRelativePath, relativePathFromObjectPath(objectPath, ctx.teamId), info);
-    }
-  }
+  const lookup = indexedLookupFromDocumentRows(docRows ?? [], ctx.teamId);
 
   const storageRelativePaths: string[] = [];
   const storage = await getTeamStorageContext(ctx.teamId);

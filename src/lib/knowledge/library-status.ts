@@ -33,6 +33,54 @@ export function findIndexedMatch(
   );
 }
 
+/** Production langchain `documents` has id/content/metadata/embedding — not created_at or team_id. */
+export const DOCUMENTS_INDEX_SELECT = "metadata" as const;
+
+export type DocumentIndexRow = {
+  metadata?: unknown;
+};
+
+function setLookup(map: Map<string, LibraryIndexInfo>, key: string, info: LibraryIndexInfo) {
+  const normalized = normalizeLibraryKey(key);
+  const existing = map.get(normalized);
+  if (!existing || (info.lastIndexed && info.lastIndexed > existing.lastIndexed)) {
+    map.set(normalized, info);
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+export function indexedLookupFromDocumentRows(
+  rows: DocumentIndexRow[],
+  teamId: string
+): IndexedLookup {
+  const lookup: IndexedLookup = {
+    byName: new Map(),
+    byRelativePath: new Map(),
+    byObjectPath: new Map(),
+  };
+
+  for (const row of rows) {
+    const meta = asRecord(row.metadata);
+    const fileName = typeof meta.file_name === "string" ? meta.file_name : "";
+    const objectPath = typeof meta.object_path === "string" ? meta.object_path : "";
+    const updated = typeof meta.updated_at === "string" ? meta.updated_at : "";
+    const info: LibraryIndexInfo = { lastIndexed: updated, objectPath: objectPath || undefined };
+    if (fileName) setLookup(lookup.byName, fileName, info);
+    if (objectPath) {
+      setLookup(lookup.byObjectPath, objectPath, info);
+      setLookup(lookup.byRelativePath, relativePathFromObjectPath(objectPath, teamId), info);
+    }
+  }
+
+  return lookup;
+}
+
 const INDEXED_STATUSES = new Set(["indexed", "updated", "skipped"]);
 
 export function libraryNeedsReindex(status: string): boolean {

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   detectUploadQualityIssues,
   findIndexedMatch,
+  indexedLookupFromDocumentRows,
   libraryNeedsReindex,
   markdownLibraryName,
   normalizeLibraryKey,
@@ -25,6 +26,24 @@ test("strips teams/{id}/ from object paths", () => {
     relativePathFromObjectPath("teams/abc/Folder/file.pdf", "abc"),
     "Folder/file.pdf"
   );
+});
+
+test("indexedLookupFromDocumentRows uses langchain metadata without created_at", () => {
+  const teamId = "a1dacebc-f716-46c2-bc01-8c1f9d68c148";
+  const lookup = indexedLookupFromDocumentRows(
+    [
+      {
+        metadata: {
+          file_name: "Aktivere_opprettet_frid_bruker.pdf",
+          object_path: `teams/${teamId}/Aktivere_opprettet_frid_bruker.pdf`,
+          team_id: teamId,
+        },
+      },
+    ],
+    teamId
+  );
+  const hit = findIndexedMatch(lookup, "Aktivere_opprettet_frid_bruker.pdf");
+  assert.equal(hit?.objectPath, `teams/${teamId}/Aktivere_opprettet_frid_bruker.pdf`);
 });
 
 test("libraryNeedsReindex covers pending and error", () => {
