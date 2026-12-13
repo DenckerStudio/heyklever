@@ -38,12 +38,17 @@ interface DeskGroupRow {
   settings?: ClientKnowledgeSettings | null;
 }
 
+type ClientDeskSettings = ClientKnowledgeSettings & {
+  interfaceMode?: "chat" | "whisper_kiosk";
+  displayName?: string;
+};
+
 interface ClientDeskRow {
   id: string;
   name: string;
   display_code: string;
   knowledge_acl_source?: string | null;
-  settings?: ClientKnowledgeSettings | null;
+  settings?: ClientDeskSettings | null;
 }
 
 interface NotebookFileDetailPanelProps {
