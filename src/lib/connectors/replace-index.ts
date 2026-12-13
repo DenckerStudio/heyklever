@@ -14,13 +14,21 @@ function resolveQdrantUrl(): string {
 
 /**
  * Remove existing RAG chunks for a file so a re-ingest replaces rather than duplicates.
+ * Production `documents` is the langchain table: tenant lives in metadata, not a team_id column.
  */
 export async function deleteIndexedFile(teamId: string, fileId: string): Promise<void> {
   const admin = createSupabaseAdminClient();
-
-  await admin.from("documents").delete().eq("team_id", teamId).filter("metadata->>file_id", "eq", fileId);
-  await admin.from("documents").delete().eq("team_id", teamId).filter("metadata->>objectPath", "eq", fileId);
-  await admin.from("documents").delete().eq("team_id", teamId).filter("metadata->>object_path", "eq", fileId);
+  const metadataKeys = ["file_id", "objectPath", "object_path"] as const;
+  for (const key of metadataKeys) {
+    const { error } = await admin
+      .from("documents")
+      .delete()
+      .eq("metadata->>team_id", teamId)
+      .eq(`metadata->>${key}`, fileId);
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
 
   if (process.env.USE_QDRANT === "false") return;
 
