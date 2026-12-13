@@ -81,7 +81,7 @@ interface NotebookChatProps {
 }
 
 export interface NotebookChatRef {
-  sendMessage: (text: string) => void;
+  sendMessage: (text: string, fileContext?: DriveItem) => void;
 }
 
 function StructuredMessageContent({
@@ -609,9 +609,14 @@ export const NotebookChat = forwardRef<NotebookChatRef, NotebookChatProps>(({ te
         }
     }, []);
 
-    const handleSendMessage = async (text: string, mentionedFiles?: NotebookMentionItem[]) => {
+    const handleSendMessage = async (
+        text: string,
+        mentionedFiles?: NotebookMentionItem[],
+        fileContext?: DriveItem | null
+    ) => {
         if (!text.trim() && !attachedFile) return;
 
+        const activeFile = fileContext ?? selectedFile;
         const userMessage = text.trim();
         
         // Build message content with file references
@@ -638,8 +643,8 @@ export const NotebookChat = forwardRef<NotebookChatRef, NotebookChatProps>(({ te
         let hasAddedAssistantMessage = false;
         
         try {
-            const context = selectedFile 
-                ? `Focus your answer on the file: ${selectedFile.name}.` 
+            const context = activeFile
+                ? `Focus your answer on the file: ${activeFile.name}.` 
                 : 'general'; 
 
             // Use the API route for streaming proxy support
@@ -655,12 +660,11 @@ export const NotebookChat = forwardRef<NotebookChatRef, NotebookChatProps>(({ te
                 context: context === 'general' ? 'private' : context,
                 streaming: true,
                 sessionId: sessionId,
-                // Pass file context as part of the message if selected
-                ...(selectedFile && {
+                ...(activeFile && {
                   fileContext: {
-                    name: selectedFile.name,
-                    path: selectedFile.path,
-                    id: selectedFile.id,
+                    name: activeFile.name,
+                    path: activeFile.path,
+                    id: activeFile.id,
                   },
                 }),
               }),
@@ -840,9 +844,9 @@ export const NotebookChat = forwardRef<NotebookChatRef, NotebookChatProps>(({ te
 
     // Expose sendMessage function via ref
     useImperativeHandle(ref, () => ({
-        sendMessage: (text: string) => {
-            handleSendMessage(text);
-        }
+        sendMessage: (text: string, fileContext?: DriveItem) => {
+            void handleSendMessage(text, undefined, fileContext ?? null);
+        },
     }), [attachedFile, clear, selectedFile, teamId, language, sessionId]);
 
     return (
