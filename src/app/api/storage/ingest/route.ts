@@ -108,24 +108,31 @@ export async function POST(req: NextRequest) {
             timestamp: new Date().toISOString(),
           };
 
-      fetch(webhookUrl, {
+      const n8nRes = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(n8nPayload),
-      })
-        .then((res) => {
-          if (!res.ok) console.error('n8n webhook returned error:', res.status);
-          else console.log('n8n webhook triggered successfully');
-        })
-        .catch((err) => console.error('n8n webhook trigger failed:', err));
+      });
+      if (!n8nRes.ok) {
+        const detail = await n8nRes.text().catch(() => '');
+        console.error('n8n webhook returned error:', n8nRes.status, detail);
+        return NextResponse.json(
+          { error: 'Indexing failed. Try the file again or paste the text as Markdown.' },
+          { status: 502 }
+        );
+      }
     } else {
       console.warn('No N8N_STORAGE_INGEST_WEBHOOK_URL configured');
+      return NextResponse.json(
+        { error: 'Indexing is not configured (N8N_STORAGE_INGEST_WEBHOOK_URL).' },
+        { status: 503 }
+      );
     }
 
     return NextResponse.json({
       ok: true,
       path: isNextcloud ? nextcloudFilePath : objectPath,
-      message: 'Ingest webhook triggered',
+      message: 'Indexed',
     });
   } catch (e) {
     console.error('Ingest API error:', e);

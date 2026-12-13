@@ -113,7 +113,7 @@ export function HealthView({ teamId }: { teamId: string }) {
       <div>
         <h2 className="text-lg font-semibold">Knowledge health</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          One action per document. Gaps that already exist in the library are marked as improvements, not new files.
+          Gaps the team should fill. Upload or edit Markdown in Library — Klever does not invent missing steps.
         </p>
       </div>
 
@@ -204,9 +204,6 @@ export function HealthView({ teamId }: { teamId: string }) {
                     {rec.status === "pending" && (
                       <div className="space-y-2 pt-2 border-t">
                         <div className="flex flex-wrap gap-2">
-                          <Button size="sm" onClick={() => void updateStatus(rec.id, "ai_fix")} disabled={updating === rec.id}>
-                            {covered ? "Improve existing" : "Generate draft"}
-                          </Button>
                           <Button size="sm" variant="outline" onClick={() => void updateStatus(rec.id, "created")}>
                             <CheckCircle2 className="h-4 w-4 mr-1" />
                             Mark done

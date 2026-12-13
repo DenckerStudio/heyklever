@@ -383,13 +383,6 @@ export function ContentRecommendationsView({ teamId }: Props) {
                           )}
                           Mark as completed
                         </Button>
-                            <Button
-                              variant="outline"
-                              onClick={() => updateStatus(rec.id, "ai_fix")}
-                              disabled={updating === rec.id}
-                            >
-                              Fix with AI
-                            </Button>
                         <Button
                           size="sm"
                           variant="outline"

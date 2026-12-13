@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTeamContext, requireTeamContext } from "@/lib/connectors/team-context";
 import { mergeLibraryEntries, type LibraryRow } from "@/lib/knowledge/build-library";
+import {
+  normalizeLibraryKey,
+  relativePathFromObjectPath,
+  type IndexedLookup,
+  type LibraryIndexInfo,
+} from "@/lib/knowledge/library-status";
 import { getTeamStorageContext, listAllObjectKeysUnderPrefix } from "@/lib/storage/team-storage";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +17,14 @@ function storageRelativePath(basePath: string, objectKey: string): string | null
   const rel = objectKey.slice(normalizedBase.length + 1);
   if (!rel || rel.endsWith(".keep") || rel.includes("/.keep")) return null;
   return rel;
+}
+
+function setLookup(map: Map<string, LibraryIndexInfo>, key: string, info: LibraryIndexInfo) {
+  const normalized = normalizeLibraryKey(key);
+  const existing = map.get(normalized);
+  if (!existing || (info.lastIndexed && info.lastIndexed > existing.lastIndexed)) {
+    map.set(normalized, info);
+  }
 }
 
 export async function GET(req: NextRequest) {
@@ -39,32 +53,25 @@ export async function GET(req: NextRequest) {
     console.error("knowledge library documents", { teamId: ctx.teamId, message: docError.message });
   }
 
-  const indexedByDisplayName = new Map<string, { lastIndexed: string }>();
+  const lookup: IndexedLookup = {
+    byName: new Map(),
+    byRelativePath: new Map(),
+    byObjectPath: new Map(),
+  };
+
   for (const row of docRows ?? []) {
     const meta = (row.metadata as Record<string, unknown> | null) ?? {};
     const fileName = typeof meta.file_name === "string" ? meta.file_name : "";
-    if (!fileName) continue;
     const objectPath = typeof meta.object_path === "string" ? meta.object_path : "";
-    const relFromObject =
-      objectPath && objectPath.includes("/")
-        ? objectPath.split("/").slice(-1)[0] === fileName
-          ? objectPath.replace(/^teams\/[^/]+\//, "")
-          : fileName
-        : fileName;
-    const displayName = relFromObject.includes("/") ? relFromObject : fileName;
     const updated =
       (typeof meta.updated_at === "string" ? meta.updated_at : null) ??
       (typeof row.created_at === "string" ? row.created_at : null) ??
       "";
-    const existing = indexedByDisplayName.get(displayName);
-    if (!existing || (updated && updated > existing.lastIndexed)) {
-      indexedByDisplayName.set(displayName, { lastIndexed: updated });
-    }
-    if (displayName !== fileName) {
-      const byBase = indexedByDisplayName.get(fileName);
-      if (!byBase || (updated && updated > byBase.lastIndexed)) {
-        indexedByDisplayName.set(fileName, { lastIndexed: updated });
-      }
+    const info: LibraryIndexInfo = { lastIndexed: updated, objectPath: objectPath || undefined };
+    if (fileName) setLookup(lookup.byName, fileName, info);
+    if (objectPath) {
+      setLookup(lookup.byObjectPath, objectPath, info);
+      setLookup(lookup.byRelativePath, relativePathFromObjectPath(objectPath, ctx.teamId), info);
     }
   }
 
@@ -86,7 +93,7 @@ export async function GET(req: NextRequest) {
   }
 
   const connectorFiles = (connectorRows ?? []) as LibraryRow[];
-  const files = mergeLibraryEntries(connectorFiles, indexedByDisplayName, storageRelativePaths);
+  const files = mergeLibraryEntries(connectorFiles, lookup, storageRelativePaths);
 
   const { data: runs } = await ctx.supabase
     .from("data_connector_runs")
