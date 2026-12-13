@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     const results = await searchTeamVectors({
       teamId,
       query,
-      context: "public",
+      visibility: "team",
       limit: 4,
       allowedFileIds,
     });

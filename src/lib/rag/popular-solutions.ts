@@ -61,7 +61,7 @@ export async function findPopularSolutions(input: {
       searchTeamVectors({
         teamId: input.teamId,
         query,
-        context: "public",
+        visibility: "team",
         limit: 1,
         allowedFileIds: input.allowedFileIds,
       }).catch((err: unknown) => {
@@ -81,7 +81,7 @@ export async function findPopularSolutions(input: {
     const fallback = await searchTeamVectors({
       teamId: input.teamId,
       query: fallbackQuery,
-      context: "public",
+      visibility: "team",
       limit: 4,
       allowedFileIds: input.allowedFileIds,
     }).catch((err: unknown) => {
