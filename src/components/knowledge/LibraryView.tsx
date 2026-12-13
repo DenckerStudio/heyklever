@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DataIngestionPanel } from "@/components/ui/data-ingestion-panel";
+import { LibraryUploadPanel } from "@/components/knowledge/LibraryUploadPanel";
 import { FileText, Loader2, RefreshCw } from "lucide-react";
 import { providerLabel, type ConnectorProvider } from "@/lib/connectors/types";
 
@@ -27,9 +27,9 @@ interface ConnectorRun {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  pending: "Queued",
+  pending: "Not indexed",
   indexing: "Indexing",
-  indexed: "Synced",
+  indexed: "Ready",
   updated: "Updated",
   skipped: "Unchanged",
   error: "Error",
@@ -73,7 +73,7 @@ export function LibraryView({ teamId }: { teamId: string }) {
         <div>
           <h2 className="text-lg font-semibold">Library</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Synced connectors and files in team storage. Indexed items are ready for search and desks.
+            Files become Markdown and are indexed for desks. Items that are not indexed need a retry or team edits.
           </p>
         </div>
         <div className="flex gap-2">
@@ -89,7 +89,7 @@ export function LibraryView({ teamId }: { teamId: string }) {
 
       {showUpload && (
         <div className="rounded-xl border bg-muted/20 p-4">
-          <DataIngestionPanel teamId={teamId} onSuccess={() => void load()} />
+          <LibraryUploadPanel teamId={teamId} onSuccess={() => void load()} />
         </div>
       )}
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mergeLibraryEntries, type LibraryRow } from "./build-library";
+import type { IndexedLookup } from "./library-status";
 
 test("includes team storage files when connectors are empty", () => {
   const merged = mergeLibraryEntries(
@@ -25,4 +26,14 @@ test("prefers connector rows over storage duplicates", () => {
   const merged = mergeLibraryEntries([connector], new Map(), ["readme.md"]);
   assert.equal(merged.length, 1);
   assert.equal(merged[0].id, "c1");
+});
+
+test("marks storage files indexed when object_path relative match exists", () => {
+  const lookup: IndexedLookup = {
+    byName: new Map(),
+    byRelativePath: new Map([["wifi.pdf", { lastIndexed: "2025-01-02T00:00:00Z" }]]),
+    byObjectPath: new Map(),
+  };
+  const merged = mergeLibraryEntries([], lookup, ["Wifi.pdf"]);
+  assert.equal(merged.find((f) => f.file_name === "Wifi.pdf")?.ingest_status, "indexed");
 });

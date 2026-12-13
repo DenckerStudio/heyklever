@@ -101,11 +101,10 @@ async function uploadFileToStorage(
       throw new Error(`Upload failed: ${uploadResponse.status}`);
     }
 
-    // 3. Call storage ingest webhook to process the file with visibility metadata
     if (objectPath && bucketId) {
       let content = '';
       const lower = file.name.toLowerCase();
-      if (lower.endsWith('.txt') || lower.endsWith('.md') || lower.endsWith('.csv') || 
+      if (lower.endsWith('.txt') || lower.endsWith('.md') || lower.endsWith('.csv') ||
           lower.endsWith('.json') || lower.endsWith('.xml') || lower.endsWith('.html') ||
           lower.endsWith('.css') || lower.endsWith('.js') || lower.endsWith('.ts')) {
         try {
@@ -115,7 +114,7 @@ async function uploadFileToStorage(
         }
       }
 
-      await fetch('/api/storage/ingest', {
+      const ingestRes = await fetch('/api/storage/ingest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -124,11 +123,14 @@ async function uploadFileToStorage(
           objectPath,
           fileName: normalizedFileName,
           content,
-          // Enhanced metadata for visibility control
           visibilityScope,
           allowedClientCodes: visibilityScope === 'restricted' ? allowedClientCodes : [],
         }),
-      }).catch(console.error);
+      });
+      if (!ingestRes.ok) {
+        const body = await ingestRes.json().catch(() => ({}));
+        throw new Error(typeof body.error === "string" ? body.error : "Indexing failed");
+      }
     }
 
     return { success: true, path: objectPath, bucketId };
