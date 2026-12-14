@@ -10,6 +10,10 @@ import {
 } from '@/components/client/kiosk/KioskRunbookStepper';
 import { KioskSolutionsPanel } from '@/components/client/kiosk/KioskSolutionsPanel';
 import { guideCardFromOption, type KioskGuideOption } from '@/lib/kiosk/guides';
+import {
+  pickAutoKioskGuide,
+  shouldShowKioskGuidePicker,
+} from '@/lib/kiosk/pick-guides';
 import { guideToRunbookView } from '@/lib/kiosk/guide-to-runbook';
 import { useKioskVisit } from '@/components/client/kiosk/useKioskVisit';
 import { Visualizer } from '@/components/client/kiosk/Visualizer';
@@ -182,12 +186,14 @@ export function WhisperKioskClient({
   });
   const { patch, armPrivacyTimer } = visit;
 
-  const showingFound = isSearching || liveSearched || guideOptions.length > 0;
+  const showingFound = isSearching || guideOptions.length > 0;
   const panelMode = showingFound ? 'found' : 'popular';
   const sidebarGuides = showingFound ? guideOptions : popularGuides;
   const sidebarCards = sidebarGuides.map((g) =>
     guideCardFromOption(g, g.id === selectedGuideId),
   );
+  const showGuideSidebar =
+    panelMode === 'popular' || isSearching || guideOptions.length > 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -264,13 +270,18 @@ export function WhisperKioskClient({
           if (!response.ok || searchAbortRef.current !== searchController) return;
           const data = (await response.json()) as { guides?: KioskGuideOption[] };
           const guides = Array.isArray(data.guides) ? data.guides : [];
-          setGuideOptions(guides);
-          void patch({ transcript: trimmed, searchHits: guides.map((g) => ({ id: g.id, title: g.title })) });
-          const preferred =
-            guides.find((g) => g.confidence === 'high') ?? guides[0] ?? null;
-          if (preferred) {
-            applyGuide(preferred);
-            if (!mutedRef.current) speakKioskText(preferred.title, language);
+          const showPicker = shouldShowKioskGuidePicker(guides);
+          setGuideOptions(showPicker ? guides : []);
+          void patch({
+            transcript: trimmed,
+            searchHits: guides.map((g) => ({ id: g.id, title: g.title })),
+          });
+          const auto = pickAutoKioskGuide(guides);
+          if (auto) {
+            applyGuide(auto);
+            if (!mutedRef.current) speakKioskText(auto.title, language);
+          } else {
+            applyGuide(null);
           }
         })
         .catch((err: unknown) => {
@@ -691,9 +702,11 @@ export function WhisperKioskClient({
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3">
+      <div
+        className={`flex-1 min-h-0 grid grid-cols-1 ${showGuideSidebar ? 'lg:grid-cols-3' : 'lg:grid-cols-1'}`}
+      >
         <main
-          className={`min-h-0 overflow-y-auto px-4 py-8 lg:col-span-2 flex flex-col ${
+          className={`min-h-0 overflow-y-auto px-4 py-8 ${showGuideSidebar ? 'lg:col-span-2' : 'lg:col-span-1'} flex flex-col ${
             idleLayout ? 'items-center justify-center' : 'items-center'
           }`}
         >
@@ -766,6 +779,8 @@ export function WhisperKioskClient({
                     <TypewriterText text={runbook.title} />
                   </div>
                 </div>
+              ) : liveSearched ? (
+                <p className="text-white/70">{copy.noSecureGuide}</p>
               ) : (
                 <p className="text-white/70">{copy.hint}</p>
               )}
@@ -840,17 +855,19 @@ export function WhisperKioskClient({
           )}
         </main>
 
-        <KioskSolutionsPanel
-          mode={panelMode}
-          guides={sidebarCards}
-          isLoading={!showingFound && popularLoading}
-          isSearching={isSearching}
-          selectedGuideId={selectedGuideId}
-          onSelectGuide={(guideId) => {
-            const guide = sidebarGuides.find((g) => g.id === guideId);
-            if (guide) applyGuide(guide);
-          }}
-        />
+        {showGuideSidebar && (
+          <KioskSolutionsPanel
+            mode={panelMode}
+            guides={sidebarCards}
+            isLoading={!showingFound && popularLoading}
+            isSearching={isSearching}
+            selectedGuideId={selectedGuideId}
+            onSelectGuide={(guideId) => {
+              const guide = sidebarGuides.find((g) => g.id === guideId);
+              if (guide) applyGuide(guide);
+            }}
+          />
+        )}
       </div>
     </div>
   );

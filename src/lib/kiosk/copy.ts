@@ -7,6 +7,9 @@ export function kioskCopy(language: string) {
     understanding: en ? "Understanding the request…" : "Forstår forespørselen…",
     stop: en ? "Stop" : "Stopp",
     processing: en ? "Working on it…" : "Behandler forespørselen…",
+    noSecureGuide: en
+      ? "No confident step-by-step guide from your documents. Rephrase or send to IT."
+      : "Fant ingen sikker steg-for-steg-guide i dokumentene. Omformuler eller send til IT.",
     reset: en ? "Clear screen" : "Nullstill",
     resolved: en ? "This fixed it" : "Dette løste det",
     unresolved: en ? "Not yet" : "Ikke ennå",

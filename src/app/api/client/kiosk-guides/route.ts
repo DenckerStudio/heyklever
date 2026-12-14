@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { loadDeskKnowledgeSettings, resolveClientFileFilter } from "@/lib/knowledge/client-access";
 import { mergeRunbooksAndSynthesis, synthesizeGuidesFromChunks } from "@/lib/kiosk/guide-synthesis";
 import { parseGuideIntent } from "@/lib/kiosk/guides";
+import { filterUsableKioskGuides } from "@/lib/kiosk/pick-guides";
 import { loadPublishedKioskRunbooks } from "@/lib/kiosk/load-published-runbooks";
 import { searchTeamChunksForSynthesis } from "@/lib/rag/live-vector-search";
 import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
     ]);
 
     const synthesized = await synthesizeGuidesFromChunks({ query, language, chunks });
-    const guides = mergeRunbooksAndSynthesis(runbooks, synthesized, 3);
+    const guides = filterUsableKioskGuides(mergeRunbooksAndSynthesis(runbooks, synthesized, 3));
 
     return NextResponse.json({ guides });
   } catch (err) {
