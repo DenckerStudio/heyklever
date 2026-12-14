@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveClientFileFilter } from "@/lib/knowledge/client-access";
-import { findPopularSolutions } from "@/lib/rag/popular-solutions";
+import { findPopularKioskGuides } from "@/lib/rag/popular-kiosk-guides";
 import { getSupabaseSecretKey, secretSupabaseClientOptions } from "@/lib/supabase/keys";
 
 export const dynamic = "force-dynamic";
@@ -47,15 +47,10 @@ export async function POST(req: NextRequest) {
     }
 
     const settings = (clientUrl.settings ?? {}) as ClientUrlSettings;
-    const allowedFileIds = await resolveClientFileFilter(admin, teamId, settings);
-    const results = await findPopularSolutions({
-      admin,
-      teamId,
-      language,
-      allowedFileIds,
-    });
+    await resolveClientFileFilter(admin, teamId, settings);
+    const guides = await findPopularKioskGuides({ admin, teamId, language });
 
-    return NextResponse.json({ results });
+    return NextResponse.json({ guides });
   } catch (err) {
     console.error("popular-solutions error:", err);
     return NextResponse.json({ error: "Popular solutions failed" }, { status: 502 });

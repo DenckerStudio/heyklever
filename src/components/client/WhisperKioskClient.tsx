@@ -8,11 +8,17 @@ import {
   KioskRunbookStepper,
   type KioskRunbookView,
 } from '@/components/client/kiosk/KioskRunbookStepper';
-import { KioskSolutionsPanel, type KioskSolution } from '@/components/client/kiosk/KioskSolutionsPanel';
+import { KioskSolutionsPanel } from '@/components/client/kiosk/KioskSolutionsPanel';
+import { guideCardFromOption, type KioskGuideOption } from '@/lib/kiosk/guides';
+import {
+  pickAutoKioskGuide,
+  shouldShowKioskGuidePicker,
+} from '@/lib/kiosk/pick-guides';
+import { guideToRunbookView } from '@/lib/kiosk/guide-to-runbook';
 import { useKioskVisit } from '@/components/client/kiosk/useKioskVisit';
 import { Visualizer } from '@/components/client/kiosk/Visualizer';
 import { kioskCopy } from '@/lib/kiosk/copy';
-import { parseNumberedSteps, type KioskIntent } from '@/lib/kiosk/intents';
+import { type KioskIntent } from '@/lib/kiosk/intents';
 import { speakKioskText, stopKioskSpeech } from '@/lib/kiosk/speech';
 
 interface WhisperSegment {
@@ -129,13 +135,13 @@ export function WhisperKioskClient({
   const [transcript, setTranscript] = useState<string>('');
   const transcriptRef = useRef<string>('');
   const [finalTranscript, setFinalTranscript] = useState<string>('');
-  const [n8nResponse, setN8nResponse] = useState<string | null>(null);
-  const [isProcessingRAG, setIsProcessingRAG] = useState(false);
+  const [isProcessingGuides, setIsProcessingGuides] = useState(false);
+  const [guideOptions, setGuideOptions] = useState<KioskGuideOption[]>([]);
+  const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [isUnderstanding, setIsUnderstanding] = useState(false);
-  const [liveHits, setLiveHits] = useState<KioskSolution[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [liveSearched, setLiveSearched] = useState(false);
-  const [popularHits, setPopularHits] = useState<KioskSolution[]>([]);
+  const [popularGuides, setPopularGuides] = useState<KioskGuideOption[]>([]);
   const [popularLoading, setPopularLoading] = useState(true);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [intent, setIntent] = useState<KioskIntent | null>(null);
@@ -160,7 +166,6 @@ export function WhisperKioskClient({
   const intentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const intentAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
-  const chatAbortRef = useRef<AbortController | null>(null);
   const lastCompletedIntentRef = useRef<string>('');
   const lastSearchQueryRef = useRef<string>('');
   const serverReadyRef = useRef(false);
@@ -181,8 +186,14 @@ export function WhisperKioskClient({
   });
   const { patch, armPrivacyTimer } = visit;
 
-  const showingFound = isSearching || liveSearched || liveHits.length > 0;
+  const showingFound = isSearching || guideOptions.length > 0;
   const panelMode = showingFound ? 'found' : 'popular';
+  const sidebarGuides = showingFound ? guideOptions : popularGuides;
+  const sidebarCards = sidebarGuides.map((g) =>
+    guideCardFromOption(g, g.id === selectedGuideId),
+  );
+  const showGuideSidebar =
+    panelMode === 'popular' || isSearching || guideOptions.length > 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -194,8 +205,8 @@ export function WhisperKioskClient({
     })
       .then(async (response) => {
         if (!response.ok) return;
-        const data = (await response.json()) as { results?: KioskSolution[] };
-        setPopularHits(Array.isArray(data.results) ? data.results : []);
+        const data = (await response.json()) as { guides?: KioskGuideOption[] };
+        setPopularGuides(Array.isArray(data.guides) ? data.guides : []);
       })
       .catch((err: unknown) => {
         if (isAbortError(err)) return;
@@ -208,113 +219,84 @@ export function WhisperKioskClient({
     return () => controller.abort();
   }, [clientCode, language, teamId]);
 
+  const applyGuide = useCallback(
+    (guide: KioskGuideOption | null) => {
+      if (!guide) {
+        runbookRef.current = null;
+        setRunbook(null);
+        setSelectedGuideId(null);
+        return;
+      }
+      const view = guideToRunbookView(guide, intent);
+      runbookRef.current = view;
+      setRunbook(view);
+      setSelectedGuideId(guide.id);
+      setStepIndex(0);
+      setStepFails({});
+      void patch({ answer: guide.title, transcript: finalTranscript || transcript });
+    },
+    [finalTranscript, intent, patch, transcript],
+  );
+
   const runSearch = useCallback(
-    (query: string) => {
+    (query: string, searchIntent: KioskIntent | null) => {
       const trimmed = query.trim();
       if (trimmed.length < 3 || trimmed === lastSearchQueryRef.current) return;
       lastSearchQueryRef.current = trimmed;
 
       searchAbortRef.current?.abort();
-      chatAbortRef.current?.abort();
       const searchController = new AbortController();
-      const chatController = new AbortController();
       searchAbortRef.current = searchController;
-      chatAbortRef.current = chatController;
 
       setFinalTranscript(trimmed);
-      setIsProcessingRAG(true);
-      setN8nResponse(null);
+      setIsProcessingGuides(true);
       setIsSearching(true);
       setLiveSearched(false);
+      setGuideOptions([]);
 
-      fetch('/api/client/live-search', {
+      fetch('/api/client/kiosk-guides', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: trimmed, teamId, clientCode }),
+        body: JSON.stringify({
+          query: trimmed,
+          teamId,
+          clientCode,
+          language,
+          intent: searchIntent,
+        }),
         signal: searchController.signal,
       })
         .then(async (response) => {
           if (!response.ok || searchAbortRef.current !== searchController) return;
-          const data = (await response.json()) as { results?: KioskSolution[] };
-          setLiveHits(Array.isArray(data.results) ? data.results : []);
+          const data = (await response.json()) as { guides?: KioskGuideOption[] };
+          const guides = Array.isArray(data.guides) ? data.guides : [];
+          const showPicker = shouldShowKioskGuidePicker(guides);
+          setGuideOptions(showPicker ? guides : []);
+          void patch({
+            transcript: trimmed,
+            searchHits: guides.map((g) => ({ id: g.id, title: g.title })),
+          });
+          const auto = pickAutoKioskGuide(guides);
+          if (auto) {
+            applyGuide(auto);
+            if (!mutedRef.current) speakKioskText(auto.title, language);
+          } else {
+            applyGuide(null);
+          }
         })
         .catch((err: unknown) => {
           if (isAbortError(err)) return;
-          console.error('live-search error:', err);
+          console.error('kiosk-guides error:', err);
         })
         .finally(() => {
           if (searchAbortRef.current === searchController) {
             setIsSearching(false);
             setLiveSearched(true);
+            setIsProcessingGuides(false);
           }
         });
-
-      fetch('/api/clientChat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          teamId,
-          context: 'public',
-          clientCode,
-          language,
-          fileAccessMode,
-          allowedFileIds: fileAccessMode === 'selected_files' ? allowedFileIds ?? [] : null,
-          streaming: false,
-        }),
-        signal: chatController.signal,
-      })
-        .then(async (response) => {
-          if (chatAbortRef.current !== chatController) return;
-          if (!response.ok) {
-            setN8nResponse(`Feil: Kunne ikke hente svar (${response.status}).`);
-            return;
-          }
-          const data = await response.json();
-          const answer =
-            data?.response?.answer ?? data?.output ?? data?.reply ?? 'Ingen tekstsvar mottatt.';
-          setN8nResponse(answer);
-          void patch({ answer, transcript: trimmed });
-          if (!mutedRef.current && !runbookRef.current) speakKioskText(answer, language);
-        })
-        .catch((err: unknown) => {
-          if (isAbortError(err) || chatAbortRef.current !== chatController) return;
-          console.error('clientChat error:', err);
-          setN8nResponse('Kunne ikke kontakte assistenten. Prøv igjen.');
-        })
-        .finally(() => {
-          if (chatAbortRef.current === chatController) setIsProcessingRAG(false);
-        });
     },
-    [allowedFileIds, clientCode, fileAccessMode, language, patch, teamId]
-  );
-
-  const loadRunbook = useCallback(
-    (nextIntent: KioskIntent) => {
-      if (nextIntent === 'other') {
-        runbookRef.current = null;
-        setRunbook(null);
-        return;
-      }
-      fetch('/api/client/kiosk-runbooks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId, clientCode, language, intent: nextIntent }),
-      })
-        .then(async (response) => {
-          if (!response.ok) return;
-          const data = (await response.json()) as { runbooks?: KioskRunbookView[] };
-          const next = data.runbooks?.[0] ?? null;
-          runbookRef.current = next;
-          setRunbook(next);
-          setStepIndex(0);
-          setStepFails({});
-        })
-        .catch((err: unknown) => {
-          console.error('kiosk-runbooks error:', err);
-        });
-    },
-    [clientCode, language, teamId],
+    [applyGuide, clientCode, language, patch, teamId],
   );
 
   const requestIntent = useCallback(
@@ -355,10 +337,9 @@ export function WhisperKioskClient({
                 urgency: data.urgency,
                 transcript: trimmed,
               });
-              void loadRunbook(data.intent);
             }
             if (data.shouldSearch && data.searchQuery) {
-              runSearch(data.searchQuery);
+              runSearch(data.searchQuery, data.intent ?? null);
             }
           })
           .catch((err: unknown) => {
@@ -376,7 +357,7 @@ export function WhisperKioskClient({
       }
       intentTimerRef.current = setTimeout(run, INTENT_DELAY);
     },
-    [clientCode, language, loadRunbook, patch, runSearch, teamId]
+    [clientCode, language, patch, runSearch, teamId]
   );
 
   useEffect(() => {
@@ -495,13 +476,11 @@ export function WhisperKioskClient({
 
   const clearSearchResults = () => {
     searchAbortRef.current?.abort();
-    chatAbortRef.current?.abort();
     intentAbortRef.current?.abort();
-    setN8nResponse(null);
     setFinalTranscript('');
-    setIsProcessingRAG(false);
+    setIsProcessingGuides(false);
     setIsUnderstanding(false);
-    setLiveHits([]);
+    setGuideOptions([]);
     setLiveSearched(false);
     setIsSearching(false);
     lastSearchQueryRef.current = '';
@@ -519,14 +498,12 @@ export function WhisperKioskClient({
     try {
       intentAbortRef.current?.abort();
       searchAbortRef.current?.abort();
-      chatAbortRef.current?.abort();
       lastSearchQueryRef.current = '';
       lastCompletedIntentRef.current = '';
-      setLiveHits([]);
+      setGuideOptions([]);
       setLiveSearched(false);
-      setN8nResponse(null);
       setFinalTranscript('');
-      setIsProcessingRAG(false);
+      setIsProcessingGuides(false);
       await visit.ensureSession();
       visit.armPrivacyTimer();
       await initWebSocket();
@@ -663,8 +640,7 @@ export function WhisperKioskClient({
     });
   };
 
-  const showAnswer = isProcessingRAG || Boolean(n8nResponse) || Boolean(runbook);
-  const numberedSteps = n8nResponse && !runbook ? parseNumberedSteps(n8nResponse) : [];
+  const showAnswer = isProcessingGuides || Boolean(runbook) || (liveSearched && guideOptions.length === 0);
   const identityBlocked = Boolean(runbook?.requiresIdentity && !visit.requester?.email);
   const idleLayout = !isRecording && !showAnswer;
 
@@ -726,9 +702,11 @@ export function WhisperKioskClient({
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3">
+      <div
+        className={`flex-1 min-h-0 grid grid-cols-1 ${showGuideSidebar ? 'lg:grid-cols-3' : 'lg:grid-cols-1'}`}
+      >
         <main
-          className={`min-h-0 overflow-y-auto px-4 py-8 lg:col-span-2 flex flex-col ${
+          className={`min-h-0 overflow-y-auto px-4 py-8 ${showGuideSidebar ? 'lg:col-span-2' : 'lg:col-span-1'} flex flex-col ${
             idleLayout ? 'items-center justify-center' : 'items-center'
           }`}
         >
@@ -789,28 +767,22 @@ export function WhisperKioskClient({
           {showAnswer && (
             <div className="mt-8 w-full max-w-4xl bg-[#0F0F0F] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">
               <p className="text-sm text-white/50 italic mb-6">&ldquo;{finalTranscript}&rdquo;</p>
-              {isProcessingRAG ? (
+              {isProcessingGuides ? (
                 <div className="flex items-center gap-4 text-emerald-200/80">
                   <div className="w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
                   <p className="text-sm">{copy.processing}</p>
                 </div>
-              ) : (
+              ) : runbook ? (
                 <div className="flex gap-4">
                   <BrainCircuit className="w-8 h-8 text-emerald-400 shrink-0" />
                   <div className="text-lg sm:text-2xl text-white leading-relaxed">
-                    <TypewriterText text={runbook?.title || n8nResponse || ''} />
+                    <TypewriterText text={runbook.title} />
                   </div>
                 </div>
-              )}
-              {numberedSteps.length > 0 && (
-                <ol className="mt-6 space-y-4">
-                  {numberedSteps.map((step) => (
-                    <li key={step.title} className="text-2xl sm:text-4xl leading-snug">
-                      <span className="text-emerald-300">{step.title}. </span>
-                      {step.detail}
-                    </li>
-                  ))}
-                </ol>
+              ) : liveSearched ? (
+                <p className="text-white/70">{copy.noSecureGuide}</p>
+              ) : (
+                <p className="text-white/70">{copy.hint}</p>
               )}
               {(runbook?.requiresIdentity || visit.requester || visit.challenge) && (
                 <div className="mt-6">
@@ -826,7 +798,7 @@ export function WhisperKioskClient({
                   />
                 </div>
               )}
-              {runbook && !isProcessingRAG && (
+              {runbook && !isProcessingGuides && (
                 <KioskRunbookStepper
                   runbook={runbook}
                   stepIndex={stepIndex}
@@ -846,7 +818,7 @@ export function WhisperKioskClient({
                 </p>
               )}
               {escalateError && <p className="mt-4 text-sm text-amber-200">{escalateError}</p>}
-              {!isProcessingRAG && (
+              {!isProcessingGuides && (
                 <div className="mt-8 flex flex-wrap justify-end gap-3">
                   {!runbook && (
                     <>
@@ -883,12 +855,19 @@ export function WhisperKioskClient({
           )}
         </main>
 
-        <KioskSolutionsPanel
-          mode={panelMode}
-          hits={showingFound ? liveHits : popularHits}
-          isLoading={!showingFound && popularLoading}
-          isSearching={isSearching}
-        />
+        {showGuideSidebar && (
+          <KioskSolutionsPanel
+            mode={panelMode}
+            guides={sidebarCards}
+            isLoading={!showingFound && popularLoading}
+            isSearching={isSearching}
+            selectedGuideId={selectedGuideId}
+            onSelectGuide={(guideId) => {
+              const guide = sidebarGuides.find((g) => g.id === guideId);
+              if (guide) applyGuide(guide);
+            }}
+          />
+        )}
       </div>
     </div>
   );
